@@ -74,6 +74,51 @@ all the boxes you want to fill in.
 
 See [CT600](https://www.gov.uk/government/publications/corporation-tax-company-tax-return-ct600-2015-version-3)
 
+### CT600A — loans to participators
+
+For a close company, put `ct600a:` alongside `ct600:` in the same form values
+file. Use the numbers after the A on [HMRC's CT600A supplementary page](https://www.gov.uk/guidance/supplementary-pages-ct600a-2015-version-3-close-company-loans-and-arrangements-to-confer-benefits-on-participators).
+Leave the section blank or omit it if it doesn't apply.
+
+For example, a £2,000 loan outstanding on 31 March 2026 and repaid in full on
+1 December 2026, with no repayments before the year end:
+
+```yaml
+ct600a:
+  5: false
+  10:
+    - {name: Sarah McAcre, amount: 2000}
+  25:
+    - {name: Sarah McAcre, repaid: 2000, date: 2026-12-01}
+  75: 2000
+```
+
+* A5 is required, including when the answer is `false`. A10 lists the loans
+  made in this period still outstanding at its end. A75 is the balance at
+  that date **before** subsequent repayments. Enter it separately if earlier
+  periods' loans are also outstanding; otherwise it defaults to A15.
+* Use A25 for repayments within nine months of period end. A50 has the same
+  columns but is only for later repayments **where relief is already due**.
+  Use the same name as in A10. Enter `repaid` for repayments (total per
+  account with the last repayment date), `released` for a release or
+  write-off (one row per event), or both. Use whole pounds for loan amounts.
+* Totals and tax are calculated. For a period spanning a change in the
+  section 455 rate, supply A20 and any applicable A45 and A70 in pounds
+  and pence, using the rates when the loans were made. The calculation
+  uses 35.75% for new advances from 6 April 2026. Until 6 April 2027,
+  [HMRC's online service](https://www.gov.uk/guidance/changes-and-issues-affecting-the-corporation-tax-online-service#loans-to-participators)
+  still checks 33.75%. To file early at that rate, enter A20 calculated at
+  exactly 33.75% of A15. The same rate will apply to relief. If the new
+  rate applies, you must amend the return after 6 April 2027.
+* The XML includes the supplementary page, sets CT600 box 95, copies A80 to
+  480 (including zero), and ticks 485 only for A70. Boxes 510, 525 and 528
+  include the loan tax. Leave these calculated boxes blank to have them
+  filled in, or enter matching figures. Review any outstanding or overpaid
+  tax in boxes 600 and 605. Conflicting figures stop generation.
+
+Check the return locally with `--output-ct` before submitting. CT600A does
+not require a separate PDF attachment.
+
 ## Configuration
 
 Configuration is a JSON file passed via `--config`.  Three config files are

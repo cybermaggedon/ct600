@@ -3,6 +3,7 @@
 from lxml import etree as ET
 import base64
 from . computations import Computations
+from .ct600a import prepare_ct600a
 import sys
 
 nsmap = {
@@ -82,6 +83,15 @@ class InputBundle:
         self.comps = comps
         self.accts = accts
         self.form_values = form_values
+        # JSON object keys are strings, unlike the numeric keys in the YAML template.
+        for section in ("ct600", "ct600a"):
+            boxes = form_values.get(section)
+            if isinstance(boxes, dict) and isinstance(next(iter(boxes), None), str):
+                numbered = {
+                    int(k) if isinstance(k, str) and k.isdecimal() else k: v
+                    for k, v in boxes.items()
+                }
+                self.form_values = {**self.form_values, section: numbered}
         self.params = params
         self.atts = atts
 
@@ -139,6 +149,13 @@ class InputBundle:
 
     def get_return(self):
 
+        loans, loan_tax = prepare_ct600a(self.form_values)
+
+        def tax_box(number):
+            if number in loan_tax:
+                return loan_tax[number]
+            return Box(number, kind="money")
+
         comp_ixbrl = base64.b64encode(self.comps).decode("utf-8")
         accounts_ixbrl = base64.b64encode(self.accts).decode("utf-8")
 
@@ -181,7 +198,7 @@ class InputBundle:
                     "NoComputationsReason": Box(90),
                 },
                 "SupplementaryPages": {
-                    "CT600A": Box(95, kind="yesno"),
+                    "CT600A": "yes" if loans else None,
                     "CT600B": Box(100, kind="yesno"),
                     "CT600C": Box(105, kind="yesno"),
                     "CT600D": Box(110, kind="yesno"),
@@ -298,8 +315,8 @@ class InputBundle:
             },
             "CalculationOfTaxOutstandingOrOverpaid": {
                 "NetCorporationTaxLiability": Box(475, kind="money"),
-                "LoansToParticipators": Box(480, kind="money"),
-                "CT600AreliefDue": Box(485, kind="yesno"),
+                "LoansToParticipators": loan_tax.get(480),
+                "CT600AreliefDue": "yes" if "LoanLaterReliefNow" in loans else None,
                 "CFCtaxPayable": Box(490, kind="money"),
                 "BankLevyPayable": Box(495, kind="money"),
                 "BankSurchargePayable": Box(496, kind="money"),
@@ -307,15 +324,15 @@ class InputBundle:
                 "CFCandBankLevyTotal": Box(500, kind="money"),
                 "EOGPLpayable": Box(501, kind="money"),
                 "SupplementaryCharge": Box(505, kind="money"),
-                "TaxChargeable": Box(510, kind="money"),
+                "TaxChargeable": tax_box(510),
                 "IncomeTax": {
                     "DeductedIncomeTax": Box(515, kind="money"),
                     "TaxRepayable": Box(520, kind="money"),
                 },
-                "TaxPayable": Box(525, kind="money"),
+                "TaxPayable": tax_box(525),
                 "CJRSoverpaymentsNowDue": Box(526, kind="money"),
                 "RestitutionTax": Box(527, kind="money"),
-                "TaxPayableIncludingRestitutionTax": Box(528, kind="money"),
+                "TaxPayableIncludingRestitutionTax": tax_box(528),
             },
             "TaxReconciliation": {
                 "ResearchAndDevelopmentCredit": Box(530, kind="money"),
@@ -517,6 +534,7 @@ class InputBundle:
                 "Name": Box(975),
                 "Status": Box(985),
             },
+            "LoansByCloseCompanies": loans or None,
             "AttachedFiles": {
                 "XBRLsubmission": {
                     "Computation": {
@@ -536,60 +554,32 @@ class InputBundle:
             }
         }
 
-        mapping2 = {
-            "CompanyInformation": {
-                "CompanyName": Box(1),
-                "RegistrationNumber": Box(2),
-                "Reference": Box(3),
-                "CompanyType": Box(4, kind="companytype"),
-                "NorthernIreland": {
-                    "NItradingActivity": Box(5, kind="yesno"),
-                    "SME": Box(6, kind="yesno"),
-                    "NIemployer": Box(7, kind="yesno"),
-                    "SpecialCircumstances": Box(8, kind="yesno"),
-                },
-                "PeriodCovered": {
-                    "From": Box(30, kind="date"),
-                    "To": Box(35, kind="date"),
-                }
-            }
-        }
-
         ctr = ET.Element(
             "{%s}%s" % (ct_ns, "CompanyTaxReturn"),
             nsmap={"ct": ct_ns}
         )
 
-        def add_to_tree(root, tree):
+        def add_to_tree(root, key, value):
+            if isinstance(value, Box):
+                if not value.present(self):
+                    return
+                value = value.get(self)
 
-            for key, value in tree.items():
+            if isinstance(value, list):
+                # Repeated elements can be simple address lines or complete loan rows.
+                for item in value:
+                    add_to_tree(root, key, item)
+            elif isinstance(value, dict):
+                child = ET.Element("{%s}%s" % (ct_ns, key))
+                for field, item in value.items():
+                    add_to_tree(child, field, item)
+                if len(child):
+                    root.append(child)
+            elif value is not None:
+                ET.SubElement(root, "{%s}%s" % (ct_ns, key)).text = str(value)
 
-                if type(value) == dict:
-
-                    tag = "{%s}%s" % (ct_ns, key)
-                    elt = ET.Element(tag)
-                    add_to_tree(elt, value)
-                    if len(elt) > 0:
-                        root.append(elt)
-
-                elif isinstance(value, Box):
-
-                    if value.present(self):
-
-                        tag = "{%s}%s" % (ct_ns, key)
-                        
-                        eltval = value.get(self)
-
-                        if isinstance(eltval, list):
-                            for it in eltval:
-                                itval = str(it)
-                                ET.SubElement(root, tag).text = itval
-
-                        else:
-                            eltval = str(eltval)
-                            ET.SubElement(root, tag).text = eltval
-
-        add_to_tree(ctr, mapping)
+        for key, value in mapping.items():
+            add_to_tree(ctr, key, value)
 
         irenv = ET.Element(
             "{%s}%s" % (ct_ns, "IRenvelope"), nsmap={"ct": ct_ns}

@@ -323,11 +323,11 @@ ct600:
   475: 142.12
 
   # Tax payable on loans and arrangements to participators
-  480: 12224.14
+  480: 0.00
 
   # Put an X in box 485 if you completed box A70 in the supplementary pages
   # CT600A
-  485: true
+  485:
 
   # CFC tax payable
   490: 1241224.14
@@ -345,17 +345,17 @@ ct600:
   505: 1241224.14
 
   # Tax chargeable
-  510: 142.12
+  510: 2482590.40
 
   # Income Tax deducted from gross income included in profits
   515: 1241224.14
 
   # Income Tax repayable to the company
-  520: 1241224.14
+  520:
 
   # Self-assessment of tax payable before restitution tax and coronavirus
   # support scheme overpayments
-  525: 1241224.14
+  525: 1241366.26
 
   # Coronavirus support schemes overpayment now due
   526: 1241224.14
@@ -364,7 +364,7 @@ ct600:
   527: 1241224.14
 
   # Self-assessment of tax payable
-  528: 142.12
+  528: 3723814.54
 
   # Research and Development credit
   530: 1241224.14
@@ -413,10 +413,10 @@ ct600:
   595: 1241224.14
 
   # Tax outstanding
-  600: 1241224.14
+  600:
 
   # Tax overpaid including surplus or payable credits
-  605: 1241224.14
+  605: 3723530.30
 
   # Group tax refunds surrendered to this company
   610: 1241224.14
@@ -773,3 +773,9 @@ ct600:
   # Status
   985: Director of Ops
 
+ct600a:
+  5: false
+  10:
+    - {name: Bunch McGochlan, amount: 2000}
+  25:
+    - {name: Bunch McGochlan, repaid: 2000, date: 2021-09-30}

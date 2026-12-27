@@ -757,3 +757,13 @@ ct600:
   # Status
   985: Director
 
+# Optional supplementary page: see README for CT600A box numbers.
+ct600a:
+  5:
+  10:
+    # - {name: , amount: }
+  25:
+    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+  50:
+    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+  75:

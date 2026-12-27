@@ -230,7 +230,27 @@ class CT600CLI:
             else:
                 print(f"  {definition.box}: {definition.value}")
         
-        print()
+        print("""
+# Optional CT600A (box 95). Leave blank if not applicable.
+ct600a:
+  # A5: any loans repaid, released or written off within the period? true/false
+  5:
+  # A10: outstanding loans made this period, in whole pounds
+  10:
+    # - {name: , amount: }
+  # A25: repaid or released within nine months after period end
+  25:
+    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+  # A50: later repayments or releases for which relief is now due
+  50:
+    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+  # A75: outstanding at period end, including earlier periods (defaults to A15)
+  75:
+  # Only needed if the loan tax rate changed during the return period:
+  20:  # tax chargeable
+  45:  # relief on A25
+  70:  # relief on A50
+""")
     
     def output_ct_message(self, args: argparse.Namespace) -> None:
         """Output CT message XML without submitting.
