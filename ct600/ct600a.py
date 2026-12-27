@@ -13,6 +13,7 @@ from .file_operations import normalize_form_values
 
 _PENNY = Decimal('0.01')
 _MAX_POUNDS = 99999999999
+FY_PROFITS = {330: (335, 350, 365), 380: (385, 400, 415)}
 _NAME = re.compile(r'''[A-Za-z0-9 ,.()/&'"!%*_+:@<>?=;\-]{2,56}''')
 
 
@@ -126,7 +127,7 @@ def _rows(page, box):
     rows = page.get(box)
     if rows is None:
         return
-    if not isinstance(rows, list) or len(rows) > 999:
+    if not isinstance(rows, list) or (box == 10 and len(rows) > 999):
         raise BundleCreationError(f'CT600A box A{box}: expected a list of up to 999 loans')
     fields = {'name', 'amount'} if box == 10 else {'name', 'repaid', 'released', 'date'}
     if box == 50:
@@ -143,16 +144,13 @@ def _rows(page, box):
 
 def _relief(page, box, end, cutoff, today, rates, balances):
     """Build either A25–A45 (early) or A50–A70 (later relief due now)."""
-    loans = []
-    repaid = released = 0
+    payments = {}
+    releases = []
     for label, name, row in _rows(page, box):
-        paid = _pounds(row.get('repaid'), label + ' repaid')
+        paid = _money(row['repaid'], label + ' repaid') if row.get('repaid') is not None else 0
         written = _pounds(row.get('released'), label + ' released')
         if not paid and not written:
             raise BundleCreationError(f'{label}: enter an amount repaid or released')
-        if paid + written > balances.get(name, 0):
-            raise BundleCreationError(f'{label}: relief exceeds the outstanding A10 loans for {name}')
-        balances[name] -= paid + written
         when = _date(row.get('date'), label)
         if when <= end or when > today:
             raise BundleCreationError(f'{label}: date must be after box 35 and not in the future')
@@ -172,14 +170,35 @@ def _relief(page, box, end, cutoff, today, rates, balances):
         deadline = date(when.year + (4 if when.month <= 3 else 5), 3, 31)
         if today > deadline:
             raise BundleCreationError(f'{label}: the relief claim deadline was {deadline}')
-        loan = {'Name': name}
+
+        # HMRC wants one repayment total and the latest date per account.
+        # Combining before checking each date could revive an expired claim.
         if paid:
-            loan['AmountRepaid'] = f'{paid}.00'
+            previous, latest = payments.get(name, (0, when))
+            payments[name] = previous + paid, max(latest, when)
         if written:
-            loan['AmountReleasedOrWrittenOff'] = f'{written}.00'
-        loan['Date'] = when.isoformat()
-        loans.append(loan)
-        repaid += paid
+            releases.append((name, written, when))
+
+    if len(payments) + len(releases) > 999:
+        raise BundleCreationError(f'CT600A box A{box}: at most 999 reportable rows')
+    loans = []
+
+    def add(name, field, amount, when):
+        if amount > balances.get(name, 0):
+            raise BundleCreationError(f'CT600A box A{box}: relief exceeds the outstanding A10 loans for {name}')
+        balances[name] -= amount
+        loans.append({'Name': name, field: f'{amount}.00', 'Date': when.isoformat()})
+
+    repaid = released = 0
+    for name, (paid, latest) in payments.items():
+        # Only discard pence once, after adding the eligible payments.
+        whole = int(paid)
+        if not whole:
+            raise BundleCreationError(f'CT600A box A{box}: repayments for {name} total less than £1')
+        add(name, 'AmountRepaid', whole, latest)
+        repaid += whole
+    for name, written, when in releases:
+        add(name, 'AmountReleasedOrWrittenOff', written, when)
         released += written
 
     total = repaid + released
@@ -199,9 +218,51 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     return section, due, high_range
 
 
+def _financial_year_taxes(main):
+    """Select the rows to send and compute the tax on their reported profit."""
+    taxes = {}
+    profits = 0
+    # A cross-year period may require a zero-profit row after apportionment.
+    # A spare year number alone does not mean the return spans two years.
+    split = False
+    if main.get(315) and (main.get(330) or main.get(380)):
+        start = _date(main.get(30), 'CT600 box 30')
+        end = _date(main.get(35), 'CT600 box 35')
+        split = start.year - (start.month < 4) != end.year - (end.month < 4)
+    for year, rows in FY_PROFITS.items():
+        zero_share = split and not any(main.get(b) for b in rows)
+        for box in rows:
+            rate_box, tax_box = box + 5, box + 10
+            raw_profit = main.get(box)
+            rate = main.get(rate_box)
+            required_zero = zero_share and box == rows[0] and raw_profit == 0 and rate
+            if not raw_profit and not main.get(tax_box) and not required_zero:
+                continue
+            if not main.get(year):
+                raise BundleCreationError(f'CT600 box {year} is required for box {box}')
+            if raw_profit is None:
+                raise BundleCreationError(f'CT600 box {box} is required for box {tax_box}')
+            profit = int(_money(raw_profit, f'CT600 box {box}'))
+            percentage = _money(rate, f'CT600 box {rate_box}')
+            if not 0 < percentage <= 100:
+                raise BundleCreationError(f'CT600 box {rate_box} needs a positive tax rate up to 100%')
+            tax = _at_rate(profit, percentage / 100)
+            _check(main, tax_box, tax, 'CT600 box ')
+            taxes[tax_box] = tax
+            profits += profit
+    if taxes:
+        if not any(box + 10 in taxes for box in FY_PROFITS[330]):
+            raise BundleCreationError('CT600 financial year two requires financial year one')
+        if any(box + 10 in taxes for box in FY_PROFITS[380]) != split:
+            raise BundleCreationError('CT600 financial year two must match the return period')
+        if main.get(315) is not None and int(_money(main[315], 'CT600 box 315')) != profits:
+            raise BundleCreationError('CT600 financial-year profits must add up to box 315')
+    return taxes
+
+
 def _main_tax(main, payable=None, start=None):
     """Resolve component totals before incorporating A80 into the self-assessment."""
-    totals = {}
+    totals = _financial_year_taxes(main)
 
     def amount(box):
         if box in totals:
@@ -220,20 +281,25 @@ def _main_tax(main, payable=None, start=None):
         _check(main, box, value, 'CT600 box ')
         totals[box] = value
 
-    year_taxes = (345, 360, 375, 395, 410, 425)
-    if any(main.get(b) is not None for b in year_taxes):
-        subtotal(430, year_taxes)
+    if totals:
+        subtotal(430, tuple(totals))
     if 430 in totals or main.get(430) is not None or main.get(435) is not None:
         subtotal(440, (430,), (435,))
+    elif main.get(315) is not None and not amount(315):
+        # NetCorporationTaxChargeable is mandatory even without any FY rows.
+        _check(main, 440, 0, 'CT600 box ')
+        totals[440] = Decimal(0)
     subtotal(470, (445, 450, 465))
-    subtotal(500, (490, 495, 496, 497))
+    levies = (490, 495, 496, 497)
+    if main.get(500) is not None or any(main.get(b) for b in levies):
+        subtotal(500, levies)
     if any(main.get(b) is not None for b in (471, 472, 473, 474)):
         # CJRSreceived is mandatory whenever this XML group is present.
         totals[471] = amount(471)
         if totals[471] < amount(472) + amount(473):
             raise BundleCreationError('CT600 box 471 cannot be less than boxes 472 and 473 combined')
     subtotal(526, (471, 474), (472, 473))
-    subtotal(545, (530, 535, 540))
+    subtotal(545, (530, 540))
     subtotal(560, (550, 555))
 
     if 440 in totals or main.get(440) is not None:
@@ -248,6 +314,7 @@ def _main_tax(main, payable=None, start=None):
         if main.get(475) is None and amount(440) > 0:
             raise BundleCreationError('CT600 box 475 is required when box 440 is positive')
         _check(main, 475, net, 'CT600 box ')
+        subtotal(510, (475, 500, 501, 505))
         return {box: f'{value:.2f}' for box, value in totals.items()}
 
     charge = net + payable + amount(500) + amount(501) + amount(505)
@@ -307,6 +374,8 @@ def prepare_ct600a(form_values, *, today=None):
     main = form_values['ct600']
     if main.get(502) is not None or main.get(987) is not None:
         raise BundleCreationError('CT600 boxes 502 and 987 (Electricity Generator Levy) are not supported')
+    if main.get(535) is not None:
+        raise BundleCreationError('CT600 box 535 must be blank (HMRC rule 9141)')
     if main.get(541) is not None:
         raise BundleCreationError('CT600 box 541 (AVEC/VGEC) is not supported')
     page = form_values.get('ct600a')

@@ -214,7 +214,7 @@ ct600:
   312: 103951
 
   # Profits chargeable to Corporation Tax
-  315: 748.0
+  315: 732000
 
   # Ring fence profits included
   320: 103951
@@ -239,73 +239,73 @@ ct600:
   330: 2023
 
   # FY1 Profit 1
-  335: 186.0
+  335: 100000
 
   # FY1 Rate of Tax 1
-  340: 19.0
+  340: 25
 
   # FY1 Tax 1
-  345: 35.34
+  345: 25000.00
 
   # FY1 Profit 2
-  350: 51251.12
+  350: 70000
 
   # FY1 Rate of Tax 2
-  355: 55
+  355: 25
 
   # FY1 Tax 2
-  360: 11214.44
+  360: 17500.00
 
   # FY1 Profit 3
-  365: 125155.15
+  365: 12000
 
   # FY1 Rate of Tax 3
-  370: 56
+  370: 25
 
   # FY1 Tax 3
-  375: 1525125.55
+  375: 3000.00
 
   # FY2
   380: 2024
 
   # FY2 Profit 1
-  385: 562.0
+  385: 400000
 
   # FY2 Rate of Tax 1
-  390: 19.0
+  390: 25
 
   # FY2 Tax 1
-  395: 106.78
+  395: 100000.00
 
   # FY2 Profit 2
-  400: 2515125
+  400: 100000
 
   # FY2 Rate of Tax 2
-  405: 12
+  405: 25
 
   # FY2 Tax 2
-  410: 23
+  410: 25000.00
 
   # FY2 Profit 3
-  415: 12512515
+  415: 50000
 
   # FY2 Rate of Tax 3
-  420: 55
+  420: 25
 
   # FY2 Tax 3
-  425: 1251525.55
+  425: 12500.00
 
   # Corporation Tax
-  430: 2788030.66
+  430: 183000.00
 
   # Marginal relief for ring fence trades
-  435: 2640025.67
+  435:
 
   # Corporation Tax chargeable
-  440: 148004.99
+  440: 183000.00
 
   # Community Investment relief
-  445: 11224.22
+  445: 46219.23
 
   # Double Taxation Relief
   450: 124214.51
@@ -321,7 +321,7 @@ ct600:
   465: 12424.14
 
   # Total reliefs and deduction in terms of tax
-  470: 147862.87
+  470: 182857.88
 
   # CJRS and Job Support Scheme received
   471: 1241224.14

@@ -238,11 +238,11 @@ ct600a:
   # A10: outstanding loans made this period, in whole pounds
   10:
     # - {name: , amount: }
-  # A25: repaid or released within nine months after period end
-  # Claim A25 and A50 within four years of the financial year end of repayment.
+  # A25: one row per actual repayment or release, with its own date.
+  # Do not combine payments: eligibility is checked before grouping by name.
   25:
     # - {name: , repaid: , released: , date: YYYY-MM-DD}
-  # A50: later relief; period_end is the accounting year/period end of repayment
+  # A50: one row per later event, including its accounting period end.
   50:
     # - {name: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
   # A75: outstanding at period end, including earlier periods (defaults to A15)

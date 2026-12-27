@@ -3,7 +3,7 @@
 from lxml import etree as ET
 import base64
 from . computations import Computations
-from .ct600a import prepare_ct600a
+from .ct600a import FY_PROFITS, prepare_ct600a
 from .file_operations import normalize_form_values
 import sys
 
@@ -141,25 +141,26 @@ class InputBundle:
 
     def get_return(self, *, today=None):
 
-        loans, loan_tax = prepare_ct600a(self.form_values, today=today)
+        loans, calculated = prepare_ct600a(self.form_values, today=today)
 
         def tax_box(number):
-            if number in loan_tax:
-                return loan_tax[number]
+            if number in calculated:
+                return calculated[number]
             return Box(number, kind="money")
 
         def financial_year(year):
-            return {
-                "Year": Box(year, kind="year"),
-                "Details": [
-                    {
-                        "Profit": Box(profit, kind="pounds"),
-                        "TaxRate": Box(profit + 5, kind="rate"),
-                        "Tax": Box(profit + 10, kind="money"),
-                    }
-                    for profit in (year + 5, year + 20, year + 35)
-                ],
-            }
+            details = [
+                {
+                    "Profit": Box(profit, kind="pounds"),
+                    "TaxRate": Box(profit + 5, kind="rate"),
+                    "Tax": calculated[profit + 10],
+                }
+                for profit in FY_PROFITS[year] if profit + 10 in calculated
+            ]
+            if details:
+                return {"Year": Box(year, kind="year"), "Details": details}
+
+        first_year = financial_year(330)
 
         comp_ixbrl = base64.b64encode(self.comps).decode("utf-8")
         accounts_ixbrl = base64.b64encode(self.accts).decode("utf-8")
@@ -279,13 +280,15 @@ class InputBundle:
                             "FirstYear": Box(327),
                             "SecondYear": Box(328)
                         },
-                        "StartingOrSmallCompaniesRate": Box(329, kind="yesno")
+                        "StartingOrSmallCompaniesRate": Box(329, kind="yes")
                     },
-                    "FinancialYearOne": financial_year(330),
+                    "FinancialYearOne": first_year,
                     "FinancialYearTwo": financial_year(380),
-                },
+                } if first_year else None,
                 "CorporationTax": tax_box(430),
-                "MarginalReliefForRingFenceTrades": Box(435, kind="money"),
+                "MarginalReliefForRingFenceTrades": (
+                    Box(435, kind="money") if self.form_values["ct600"].get(435) else None
+                ),
                 "NetCorporationTaxChargeable": tax_box(440),
                 "TaxReliefsAndDeductions": {
                     "CommunityInvestmentRelief": Box(445, kind="money"),
@@ -306,7 +309,7 @@ class InputBundle:
             },
             "CalculationOfTaxOutstandingOrOverpaid": {
                 "NetCorporationTaxLiability": tax_box(475),
-                "LoansToParticipators": loan_tax.get(480),
+                "LoansToParticipators": calculated.get(480),
                 "CT600AreliefDue": "yes" if "LoanLaterReliefNow" in loans else None,
                 "CFCtaxPayable": Box(490, kind="money"),
                 "BankLevyPayable": Box(495, kind="money"),
@@ -327,7 +330,6 @@ class InputBundle:
             },
             "TaxReconciliation": {
                 "ResearchAndDevelopmentCredit": Box(530, kind="money"),
-                "VaccineCredit": Box(535, kind="money"),
                 "CreativeCredit": Box(540, kind="money"),
                 "ResearchAndDevelopmentVaccineOrCreativeTaxCredit": tax_box(545),
                 "LandRemediationCredit": Box(550, kind="money"),
@@ -564,7 +566,7 @@ class InputBundle:
                 child = ET.Element("{%s}%s" % (ct_ns, key))
                 for field, item in value.items():
                     add_to_tree(child, field, item)
-                if len(child):
+                if len(child) or key == "Income":
                     root.append(child)
             elif value is not None:
                 ET.SubElement(root, "{%s}%s" % (ct_ns, key)).text = str(value)

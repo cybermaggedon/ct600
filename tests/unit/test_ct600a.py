@@ -181,7 +181,8 @@ def test_mixed_rate_period_requires_explicit_calculation(forms, test_config, sch
     ({}, {25: [{'name': 'Alex Jones', 'repaid': 1, 'date': '2024-03-31'}]}, 'after box 35'),
     ({}, {25: [{'name': 'Alex Jones', 'repaid': 1, 'date': '2025-01-01'}]}, 'A25 through'),
     ({}, {25: None, 50: [{'name': 'Alex Jones', 'repaid': 1, 'date': '2024-12-31'}]}, 'A50'),
-    ({}, {50: [{'name': 'Alex Jones', 'repaid': 1, 'date': '2025-01-01'}]}, 'exceeds'),
+    ({}, {50: [{'name': 'Alex Jones', 'repaid': 1, 'date': '2025-01-01',
+                'period_end': '2025-03-31'}]}, 'exceeds'),
     ({}, {45: 674.99}, 'A45'),
     ({}, {75: 1000}, 'A75'),
     ({}, {80: 1}, 'A80'),
@@ -463,6 +464,8 @@ def test_component_totals_flow_through_to_reconciliation(forms, test_config, sch
     (345, 430), (430, 440), (445, 470), (495, 500), (471, 526), (530, 545), (550, 560),
 ])
 def test_stale_subtotals_fail_before_assessment(forms, component, subtotal):
+    if component == 345:
+        forms['ct600'].update({315: 400, 330: 2023, 335: 400, 340: 25})
     forms['ct600'].update({component: 100, subtotal: 0})
     with pytest.raises(BundleCreationError, match=f'box {subtotal} must equal 100.00'):
         prepare_ct600a(forms, today=AS_OF)
@@ -476,4 +479,149 @@ def test_other_coronavirus_overpayments_have_a_complete_subtotal(forms, test_con
     assert ctr.findtext(CALC + 'ct:TaxPayableIncludingRestitutionTax', namespaces=NS) == '1945.00'
     forms['ct600'][472] = 10
     with pytest.raises(BundleCreationError, match='471'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize('box', [25, 50])
+def test_check_repayments_before_reporting_account_total(forms, box):
+    march = {'name': 'Alex Jones', 'repaid': 1000, 'date': '2022-03-31'}
+    april = {'name': 'Alex Jones', 'repaid': 1000, 'date': '2022-04-01'}
+    if box == 50:
+        forms['ct600'].update({30: '2020-04-01', 35: '2021-03-31'})
+        march['period_end'] = '2022-03-31'
+        april['period_end'] = '2023-03-31'
+        del forms['ct600a'][25]
+    else:
+        forms['ct600'].update({30: '2021-01-01', 35: '2021-12-31'})
+    forms['ct600a'][box] = [march, april]
+    section = 'ReliefEarlierThan' if box == 25 else 'LoanLaterReliefNow'
+    page, _ = prepare_ct600a(forms, today=date(2026, 3, 31))
+    assert page[section]['Loan'] == [
+        {'Name': 'Alex Jones', 'AmountRepaid': '2000.00', 'Date': '2022-04-01'}
+    ]
+    with pytest.raises(BundleCreationError, match='row 1.*2026-03-31'):
+        prepare_ct600a(forms, today=AS_OF)
+    forms['ct600a'][box] = [april]
+    page, totals = prepare_ct600a(forms, today=AS_OF)
+    assert page[section]['ReliefDue'] == '325.00'
+    assert totals[480] == '325.00'
+
+
+def test_group_by_account_not_input_order_and_keep_write_offs_separate(forms, test_config, schema):
+    forms['ct600a'][10].append({'name': 'Other Director', 'amount': 100})
+    forms['ct600a'][25] = [
+        {'name': 'Alex Jones', 'repaid': 499.75, 'date': '2024-09-02'},
+        {'name': 'Other Director', 'repaid': 100, 'date': '2024-11-01'},
+        {'name': 'Alex Jones', 'repaid': 500.25, 'date': '2024-05-04'},
+        {'name': 'Alex Jones', 'released': 100, 'date': '2024-10-01'},
+        {'name': 'Alex Jones', 'released': 200, 'date': '2024-10-02'},
+    ]
+    ctr = render(forms, test_config, schema)
+    early = ctr.find(PAGE + '/ct:ReliefEarlierThan', NS)
+    assert early.xpath('ct:Loan/ct:AmountRepaid/text()', namespaces=NS) == ['1000.00', '100.00']
+    assert early.xpath('ct:Loan[ct:AmountRepaid]/ct:Date/text()', namespaces=NS) == [
+        '2024-09-02', '2024-11-01',
+    ]
+    assert early.xpath('ct:Loan/ct:AmountReleasedOrWrittenOff/text()', namespaces=NS) == [
+        '100.00', '200.00',
+    ]
+    assert early.findtext('ct:TotalLoans', namespaces=NS) == '1400.00'
+
+
+@pytest.mark.parametrize('with_loans', [False, True])
+def test_no_profits_do_not_require_financial_year_placeholders(forms, test_config, schema, with_loans):
+    main = forms['ct600']
+    main.update({155: None, 165: None, 315: 0, 326: 0, 330: 2023,
+                 335: 0, 340: 0, 345: 0, 440: None, 475: None, 495: 0})
+    if with_loans:
+        del forms['ct600a'][25]
+    else:
+        del forms['ct600a']
+        main[525] = 0
+    ctr = render(forms, test_config, schema)
+    assert ctr.find('.//ct:FinancialYearOne', NS) is None
+    assert ctr.findtext('.//ct:NetCorporationTaxChargeable', namespaces=NS) == '0.00'
+    assert ctr.find(CALC + 'ct:CFCandBankLevyTotal', NS) is None
+    if with_loans:
+        assert ctr.findtext(CALC + 'ct:NetCorporationTaxLiability', namespaces=NS) == '0.00'
+        assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '675.00'
+    else:
+        assert ctr.find(CALC + 'ct:TaxChargeable', NS) is None
+
+
+def test_plain_levy_total_has_matching_tax_chargeable(forms, test_config, schema):
+    del forms['ct600a']
+    forms['ct600'].update({495: 100, 525: 2000})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:CFCandBankLevyTotal', namespaces=NS) == '100.00'
+    assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == '2000.00'
+
+
+@pytest.mark.parametrize('with_loans', [False, True])
+def test_active_fy_rows_calculate_tax_and_skip_zero_rows(forms, test_config, schema, with_loans):
+    forms['ct600'].update({
+        330: 2023, 335: 8000, 340: 19, 345: 1520,
+        350: 2000, 355: 19, 360: None, 365: 0, 370: 0, 375: 0,
+        380: 2024, 385: 0, 390: 19, 395: 0, 400: 0, 425: 0,
+        430: None, 440: None,
+    })
+    if with_loans:
+        del forms['ct600a'][25]
+        forms['ct600'][475] = None
+    else:
+        del forms['ct600a']
+        forms['ct600'][525] = 1900
+    ctr = render(forms, test_config, schema)
+    assert ctr.xpath('.//ct:Details/ct:Tax/text()', namespaces=NS) == ['1520.00', '380.00']
+    assert ctr.find('.//ct:FinancialYearTwo', NS) is None
+    assert ctr.findtext('ct:CompanyTaxCalculation/ct:CorporationTax', namespaces=NS) == '1900.00'
+    assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == (
+        '2575.00' if with_loans else '1900.00'
+    )
+
+
+@pytest.mark.parametrize(('values', 'error'), [
+    ({360: 0}, '360 must equal 380.00'), ({355: None}, '355'), ({355: 0}, '355'),
+    ({330: None}, '330'), ({315: 8000}, '315'),
+])
+def test_active_fy_rows_cannot_understate_tax(forms, values, error):
+    forms['ct600'].update({330: 2023, 335: 8000, 340: 19, 350: 2000, 355: 19})
+    forms['ct600'].update(values)
+    with pytest.raises(BundleCreationError, match=error):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize('with_loans', [False, True])
+@pytest.mark.parametrize('value', [0, 100])
+def test_box_535_must_be_absent(forms, with_loans, value):
+    if not with_loans:
+        del forms['ct600a']
+    forms['ct600'][535] = value
+    with pytest.raises(BundleCreationError, match='535 must be blank'):
+        InputBundle(b'', b'', forms, {}, {}).get_return(today=AS_OF)
+
+
+def test_zero_apportionment_still_has_a_rated_row_in_a_required_year(forms, test_config, schema):
+    forms['ct600'].update({
+        30: '2024-03-31', 35: '2024-04-30', 315: 1,
+        330: 2023, 335: 0, 340: 19, 345: 0, 350: 0, 355: 0, 360: 0,
+        380: 2024, 385: 1, 390: 19, 395: None, 440: None, 475: None,
+    })
+    ctr = render(forms, test_config, schema)
+    assert ctr.xpath('.//ct:Details/ct:Tax/text()', namespaces=NS) == ['0.00', '0.19']
+    assert ctr.findtext('.//ct:NetCorporationTaxChargeable', namespaces=NS) == '0.19'
+
+
+def test_reportable_row_limit_applies_after_grouping(forms):
+    forms['ct600a'][25] = [
+        {'name': 'Alex Jones', 'repaid': 1, 'date': '2024-04-03'} for _ in range(1000)
+    ]
+    page, _ = prepare_ct600a(forms, today=AS_OF)
+    assert page['ReliefEarlierThan']['Loan'] == [
+        {'Name': 'Alex Jones', 'AmountRepaid': '1000.00', 'Date': '2024-04-03'}
+    ]
+    forms['ct600a'][25] = [
+        {'name': 'Alex Jones', 'released': 1, 'date': '2024-04-03'} for _ in range(1000)
+    ]
+    with pytest.raises(BundleCreationError, match='999 reportable rows'):
         prepare_ct600a(forms, today=AS_OF)

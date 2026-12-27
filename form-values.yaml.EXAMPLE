@@ -762,6 +762,7 @@ ct600a:
   5:
   10:
     # - {name: , amount: }
+  # Enter each repayment separately, not the total and last date.
   25:
     # - {name: , repaid: , released: , date: YYYY-MM-DD}
   50:

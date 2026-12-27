@@ -80,8 +80,8 @@ For a close company, put `ct600a:` alongside `ct600:` in the same form values
 file. Use the numbers after the A on [HMRC's CT600A supplementary page](https://www.gov.uk/guidance/supplementary-pages-ct600a-2015-version-3-close-company-loans-and-arrangements-to-confer-benefits-on-participators).
 Leave the section blank or omit it if it doesn't apply.
 
-For example, a £2,000 loan outstanding on 31 March 2026 and repaid in full on
-1 December 2026, with no repayments before the year end:
+For example, a £2,000 loan outstanding on 31 March 2026 and repaid in two
+instalments, with no repayments before the year end:
 
 ```yaml
 ct600a:
@@ -89,7 +89,8 @@ ct600a:
   10:
     - {name: Sarah McAcre, amount: 2000}
   25:
-    - {name: Sarah McAcre, repaid: 2000, date: 2026-12-01}
+    - {name: Sarah McAcre, repaid: 750, date: 2026-05-01}
+    - {name: Sarah McAcre, repaid: 1250, date: 2026-12-01}
   75: 2000
 ```
 
@@ -107,10 +108,13 @@ ct600a:
   For both A25 and A50, claim by 31 March four years after the end of
   the UK financial year of repayment, release or write-off. For example,
   the deadline for a November 2021 repayment was 31 March 2026.
-* Use the same name as in A10. Enter `repaid` for repayments (total per
-  account with the last repayment date), `released` for a release or
-  write-off (one row per event), or both. Report whole-pound account
-  balances. The individual advances at each rate can include pence.
+* **Enter one row per actual payment, release or write-off.** Do not enter
+  a combined amount with only the last date: it hides earlier deadlines.
+  Use the same name as in A10. The generator checks each date first. It
+  rejects ineligible rows rather than claiming them. Within each table it
+  adds `repaid` amounts per account, drops pence from the account total
+  and reports the last payment date. Each `released` amount is reported
+  separately. Use whole pounds for releases and A10 balances.
 * Totals and tax are calculated. For a period spanning a change in the
   section 455 rate, supply A20 and any applicable A45 and A70 in pounds
   and pence, using the rates when the loans were made. The repayments in
@@ -121,6 +125,10 @@ ct600a:
   still checks 33.75%. To file early at that rate, enter A20 calculated at
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
+* Leave unused financial-year rows blank or zero. For each active row
+  enter the financial year, profit and percentage rate. The row tax is
+  calculated to the penny and checked if supplied. Leave box 535 blank:
+  HMRC prohibits it even when the amount is zero.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
   480 (including zero), and ticks 485 only for A70. The calculation
   derives subtotals 430, 440, 470, 500, 526, 545 and 560 from their
