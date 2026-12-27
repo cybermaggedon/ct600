@@ -18,10 +18,10 @@ ct600:
   8: true
 
   # Start of return
-  30: 2020-01-01
+  30: 2024-01-01
 
   # End of return
-  35: 2020-12-31
+  35: 2024-12-31
 
   # Repayments this period
   40: true
@@ -236,7 +236,7 @@ ct600:
   329: true
 
   # FY1
-  330: 2019
+  330: 2023
 
   # FY1 Profit 1
   335: 186.0
@@ -266,7 +266,7 @@ ct600:
   375: 1525125.55
 
   # FY2
-  380: 2020
+  380: 2024
 
   # FY2 Profit 1
   385: 562.0
@@ -296,10 +296,10 @@ ct600:
   425: 1251525.55
 
   # Corporation Tax
-  430: 142.12
+  430: 2788030.66
 
   # Marginal relief for ring fence trades
-  435: 1241224.14
+  435: 2640025.67
 
   # Corporation Tax chargeable
   440: 148004.99
@@ -333,7 +333,7 @@ ct600:
   473: 11224.14
 
   # Other Coronavirus overpayments
-  474: 1241224.14
+  474: 12448.28
 
   # Energy (Old and Gas) Profits Levy
   986: 12512515
@@ -342,23 +342,23 @@ ct600:
   475: 142.12
 
   # Tax payable on loans and arrangements to participators
-  480: 11700.00
+  480: 12150.00
 
   # Put an X in box 485 if you completed box A70 in the supplementary pages
   # CT600A
   485: true
 
   # CFC tax payable
-  490: 1241224.14
+  490: 400000.00
 
   # Bank Levy payable
-  495: 1241224.14
+  495: 400000.00
 
   # Bank surcharge payable
-  496: 1241224.14
+  496: 400000.00
 
   # Residential Property Developer Tax repayable
-  497: 12412414.41
+  497: 41224.14
 
   # CFC tax and bank Levy payable
   500: 1241224.14
@@ -370,7 +370,7 @@ ct600:
   505: 1241224.14
 
   # Tax chargeable
-  510: 3735514.54
+  510: 3735964.54
 
   # Income Tax deducted from gross income included in profits
   515: 1241224.14
@@ -380,7 +380,7 @@ ct600:
 
   # Self-assessment of tax payable before restitution tax and coronavirus
   # support scheme overpayments
-  525: 2494290.40
+  525: 2494740.40
 
   # Coronavirus support schemes overpayment now due
   526: 1241224.14
@@ -389,31 +389,31 @@ ct600:
   527: 1241224.14
 
   # Self-assessment of tax payable
-  528: 4976738.68
+  528: 4977188.68
 
   # Research and Development credit
-  530: 1241224.14
+  530: 1000000.00
 
   # Not currently used
-  535: 1241224.14
+  535:
 
   # Creative tax credit
-  540: 1241224.14
+  540: 241224.14
 
   # Total of R&D credit and creative tax credit
   545: 1241224.14
 
   # Land remediation tax credit
-  550: 1241224.14
+  550: 1000000.00
 
   # Life assurance company tax credit
-  555: 1241224.14
+  555: 241224.14
 
   # Total land remediation and life assurance company tax credit
   560: 1241224.14
 
   # Capital allowances first-year tax credit
-  565: 1241224.14
+  565:
 
   # Surplus Research and Development credits or creative tax credit payable
   570: 0.00
@@ -422,7 +422,7 @@ ct600:
   575: 0.00
 
   # Capital allowances first-year tax credit payable
-  580: 1229382.02
+  580:
 
   # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
   # included
@@ -441,7 +441,7 @@ ct600:
   600:
 
   # Tax overpaid including surplus or payable credits
-  605: 2470606.16
+  605: 1228932.02
 
   # Group tax refunds surrendered to this company
   610: 1241224.14
@@ -730,7 +730,7 @@ ct600:
   860: 91231244
 
   # Repayment of Corporation Tax
-  865: 1241224.14
+  865: 1228932.02
 
   # Repayment of Income Tax
   870:
@@ -748,7 +748,7 @@ ct600:
   890:
 
   # Payable capital allowances first-year tax credit
-  895: 1229382.02
+  895:
 
   # The following amount is to be surrendered
   900: 91231244
@@ -802,7 +802,7 @@ ct600:
   975: Bunch McGochlan
 
   # Date
-  980: 2020-01-01
+  980: 2026-12-01
 
   # Status
   985: Director of Ops
@@ -812,18 +812,18 @@ ct600a:
   10:
     - {name: Bunch McGochlan, amount: 40000}
   15: 40000
-  20: 13000.00
+  20: 13500.00
   25:
-    - {name: Bunch McGochlan, repaid: 1500, date: 2021-03-31}
-    - {name: Bunch McGochlan, released: 500, date: 2021-04-01}
+    - {name: Bunch McGochlan, repaid: 1500, date: 2025-03-31}
+    - {name: Bunch McGochlan, released: 500, date: 2025-04-01}
   30: 1500
   35: 500
   40: 2000
-  45: 650.00
+  45: 675.00
   50:
-    - {name: Bunch McGochlan, repaid: 2000, date: 2021-11-15, period_end: 2021-12-31}
+    - {name: Bunch McGochlan, repaid: 2000, date: 2025-11-15, period_end: 2025-12-31}
   55: 2000
   65: 2000
-  70: 650.00
+  70: 675.00
   75: 40000
-  80: 11700.00
+  80: 12150.00

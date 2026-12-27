@@ -104,9 +104,13 @@ ct600a:
   available only after nine months from that date. For example, a repayment
   on 30 November 2026 with `period_end: 2026-12-31` qualifies from 1 October
   2027. This extra date is checked locally, not sent to HMRC.
+  For both A25 and A50, claim by 31 March four years after the end of
+  the UK financial year of repayment, release or write-off. For example,
+  the deadline for a November 2021 repayment was 31 March 2026.
 * Use the same name as in A10. Enter `repaid` for repayments (total per
   account with the last repayment date), `released` for a release or
-  write-off (one row per event), or both. Use whole pounds for loan amounts.
+  write-off (one row per event), or both. Report whole-pound account
+  balances. The individual advances at each rate can include pence.
 * Totals and tax are calculated. For a period spanning a change in the
   section 455 rate, supply A20 and any applicable A45 and A70 in pounds
   and pence, using the rates when the loans were made. The repayments in
@@ -118,14 +122,15 @@ ct600a:
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
-  480 (including zero), and ticks 485 only for A70. The calculation uses
-  box 440 less box 470 for 475 and includes the loan tax in 510, 525 and
-  528. Leave calculated boxes blank, or enter matching figures. Review
+  480 (including zero), and ticks 485 only for A70. The calculation
+  derives subtotals 430, 440, 470, 500, 526, 545 and 560 from their
+  component boxes before calculating 475, 510, 525 and 528. Leave
+  calculated boxes blank, or enter matching figures. Review
   income tax refunds, payable credits and repayment requests after changing
-  a loan. Conflicting figures stop generation, as do unsupported Electricity
-  Generator Levy entries (502 and 987).
-* Quoted and unquoted numeric box keys mean the same thing. Duplicate
-  keys are rejected in both YAML and JSON.
+  a loan. Conflicting figures stop generation, as do unsupported
+  Electricity Generator Levy (502 and 987) and AVEC/VGEC (541) entries.
+* Quoted and unquoted decimal box keys, including `+515`, mean the same
+  thing. Duplicate keys are rejected in both YAML and JSON.
 
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.

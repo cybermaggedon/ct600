@@ -239,6 +239,7 @@ ct600a:
   10:
     # - {name: , amount: }
   # A25: repaid or released within nine months after period end
+  # Claim A25 and A50 within four years of the financial year end of repayment.
   25:
     # - {name: , repaid: , released: , date: YYYY-MM-DD}
   # A50: later relief; period_end is the accounting year/period end of repayment

@@ -139,14 +139,27 @@ class InputBundle:
 
         return irheader
 
-    def get_return(self):
+    def get_return(self, *, today=None):
 
-        loans, loan_tax = prepare_ct600a(self.form_values)
+        loans, loan_tax = prepare_ct600a(self.form_values, today=today)
 
         def tax_box(number):
             if number in loan_tax:
                 return loan_tax[number]
             return Box(number, kind="money")
+
+        def financial_year(year):
+            return {
+                "Year": Box(year, kind="year"),
+                "Details": [
+                    {
+                        "Profit": Box(profit, kind="pounds"),
+                        "TaxRate": Box(profit + 5, kind="rate"),
+                        "Tax": Box(profit + 10, kind="money"),
+                    }
+                    for profit in (year + 5, year + 20, year + 35)
+                ],
+            }
 
         comp_ixbrl = base64.b64encode(self.comps).decode("utf-8")
         accounts_ixbrl = base64.b64encode(self.accts).decode("utf-8")
@@ -268,26 +281,12 @@ class InputBundle:
                         },
                         "StartingOrSmallCompaniesRate": Box(329, kind="yesno")
                     },
-                    "FinancialYearOne": {
-                        "Year": Box(330, kind="year"),
-                        "Details": {
-                            "Profit": Box(335, kind="pounds"),
-                            "TaxRate": Box(340, kind="rate"),
-                            "Tax": Box(345, kind="money")
-                        }
-                    },
-                    "FinancialYearTwo": {
-                        "Year": Box(380, kind="year"),
-                        "Details": {
-                            "Profit": Box(385, kind="pounds"),
-                            "TaxRate": Box(390, kind="rate"),
-                            "Tax": Box(395, kind="money")
-                        }
-                    },
+                    "FinancialYearOne": financial_year(330),
+                    "FinancialYearTwo": financial_year(380),
                 },
-                "CorporationTax": Box(430, kind="money"),
+                "CorporationTax": tax_box(430),
                 "MarginalReliefForRingFenceTrades": Box(435, kind="money"),
-                "NetCorporationTaxChargeable": Box(440, kind="money"),
+                "NetCorporationTaxChargeable": tax_box(440),
                 "TaxReliefsAndDeductions": {
                     "CommunityInvestmentRelief": Box(445, kind="money"),
                     "DoubleTaxation": {
@@ -296,10 +295,10 @@ class InputBundle:
                         "AmountCarriedBack": Box(460, kind="yes"),
                     },
                     "AdvancedCorporationTax": Box(465, kind="money"),
-                    "TotalReliefsAndDeductions": Box(470, kind="money"),
+                    "TotalReliefsAndDeductions": tax_box(470),
                 },
                 "CJRS": {
-                    "CJRSreceived": Box(471, kind="money"),
+                    "CJRSreceived": tax_box(471),
                     "CJRSdue": Box(472, kind="money"),
                     "CJRSoverpaymentAlreadyAssessed": Box(473, kind="money"),
                     "JobRetentionBonusOverpayment": Box(474, kind="money"),
@@ -313,7 +312,7 @@ class InputBundle:
                 "BankLevyPayable": Box(495, kind="money"),
                 "BankSurchargePayable": Box(496, kind="money"),
                 "RPDTpayable": Box(497, kind="money"),
-                "CFCandBankLevyTotal": Box(500, kind="money"),
+                "CFCandBankLevyTotal": tax_box(500),
                 "EOGPLpayable": Box(501, kind="money"),
                 "SupplementaryCharge": Box(505, kind="money"),
                 "TaxChargeable": tax_box(510),
@@ -322,7 +321,7 @@ class InputBundle:
                     "TaxRepayable": tax_box(520),
                 },
                 "TaxPayable": tax_box(525),
-                "CJRSoverpaymentsNowDue": Box(526, kind="money"),
+                "CJRSoverpaymentsNowDue": tax_box(526),
                 "RestitutionTax": Box(527, kind="money"),
                 "TaxPayableIncludingRestitutionTax": tax_box(528),
             },
@@ -330,10 +329,10 @@ class InputBundle:
                 "ResearchAndDevelopmentCredit": Box(530, kind="money"),
                 "VaccineCredit": Box(535, kind="money"),
                 "CreativeCredit": Box(540, kind="money"),
-                "ResearchAndDevelopmentVaccineOrCreativeTaxCredit":  Box(545, kind="money"),
+                "ResearchAndDevelopmentVaccineOrCreativeTaxCredit": tax_box(545),
                 "LandRemediationCredit": Box(550, kind="money"),
                 "LifeAssuranceCompanyCredit": Box(555, kind="money"),
-                "LandOrLifeCredit": Box(560, kind="money"),
+                "LandOrLifeCredit": tax_box(560),
                 "CapitalAllowancesFirstYearCredit": Box(565, kind="money"),
                 "SurplusResearchAndDevelopmentCreditsOrCreativeCreditPayable": tax_box(570),
                 "LandOrLifeCreditPayable": tax_box(575),

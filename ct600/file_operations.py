@@ -83,12 +83,18 @@ def load_accounts_file(filepath: str) -> bytes:
         )
 
 
-def _form_mapping(pairs):
+def _decimal_key(key):
+    return isinstance(key, str) and (key[1:] if key.startswith('+') else key).isdecimal()
+
+
+def _form_mapping(pairs, *, numbered=False):
     """Canonicalise keys before inserting them, while duplicates are still visible."""
     result = {}
     for key, value in pairs:
-        if isinstance(key, str) and key.isdecimal():
+        if _decimal_key(key):
             key = int(key)
+        if numbered and (type(key) is not int or key <= 0):
+            raise BundleCreationError(f"Invalid form box number {key!r}")
         if key in result:
             raise BundleCreationError(f"Duplicate form key {key!r}")
         result[key] = value
@@ -98,10 +104,15 @@ def _form_mapping(pairs):
 class _FormLoader(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
         self.flatten_mapping(node)
-        # Box numbers are always decimal, even with leading zeros. Leave the
-        # values to SafeLoader so dates, numbers and checkboxes retain their types.
+        # Interpret leading zeros as decimal, but preserve other YAML integer
+        # spellings (e.g. 0x203) through SafeLoader rather than losing a box.
+        def box_key(key):
+            if _decimal_key(key.value):
+                return key.value
+            return self.construct_object(key, deep=deep)
+
         return _form_mapping(
-            (key.value, self.construct_object(value, deep=deep))
+            (box_key(key), self.construct_object(value, deep=deep))
             for key, value in node.value
         )
 
@@ -111,10 +122,10 @@ def normalize_form_values(values):
     result = values
     for section in ("ct600", "ct600a"):
         boxes = values.get(section)
-        if isinstance(boxes, dict) and any(isinstance(key, str) for key in boxes):
+        if isinstance(boxes, dict) and any(type(key) is not int or key <= 0 for key in boxes):
             if result is values:
                 result = values.copy()
-            result[section] = _form_mapping(boxes.items())
+            result[section] = _form_mapping(boxes.items(), numbered=True)
     return result
 
 

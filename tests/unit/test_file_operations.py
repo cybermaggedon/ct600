@@ -152,6 +152,9 @@ class TestLoadFormValues:
 
     @pytest.mark.parametrize(("suffix", "text"), [
         ("yaml", "ct600: {515: 100, '515': 300}"),
+        ("yaml", "ct600: {+515: 100, 515: 300}"),
+        ("yaml", "ct600: {0x203: 100, '+515': 300}"),
+        ("json", '{"ct600": {"+515": 100, "515": 300}}'),
         ("yaml", "ct600: {515: 100, 515: 300}"),
         ("yaml", "ct600a: {'05': true, 5: false}"),
         ("yaml", "ct600a: {25: [{repaid: 10, repaid: 20}]}"),

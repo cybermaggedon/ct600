@@ -18,10 +18,10 @@ ct600:
   8: true
 
   # Start of return
-  30: 2020-01-01
+  30: 2024-01-01
 
   # End of return
-  35: 2020-12-31
+  35: 2024-12-31
 
   # Repayments this period
   40: true
@@ -220,7 +220,7 @@ ct600:
   325: 103951
 
   # FY1
-  330: 2019
+  330: 2023
 
   # FY1 Profit 1
   335: 186.23
@@ -238,7 +238,7 @@ ct600:
   355: 55
 
   # FY1 Tax 2
-  360: 
+  360: 11214.44
 
   # FY1 Profit 3
   365: 125155.15
@@ -250,7 +250,7 @@ ct600:
   375: 1525125.55
 
   # FY2
-  380: 2020
+  380: 2024
 
   # FY2 Profit 1
   385: 562.23
@@ -280,10 +280,10 @@ ct600:
   425: 1251525.55
 
   # Corporation Tax
-  430: 142.12
+  430: 2788030.66
 
   # Marginal relief for ring fence trades
-  435: 1241224.14
+  435: 2640025.67
 
   # Corporation Tax chargeable
   440: 148004.99
@@ -317,7 +317,7 @@ ct600:
   473: 11224.14
 
   # Other Coronavirus overpayments
-  474: 1241224.14
+  474: 12448.28
 
   # Net Corporation Tax liability
   475: 142.12
@@ -330,13 +330,13 @@ ct600:
   485:
 
   # CFC tax payable
-  490: 1241224.14
+  490: 400000.00
 
   # Bank Levy payable
-  495: 1241224.14
+  495: 400000.00
 
   # Bank surcharge payable
-  496: 1241224.14
+  496: 441224.14
 
   # CFC tax and bank Levy payable
   500: 1241224.14
@@ -367,28 +367,28 @@ ct600:
   528: 3723814.54
 
   # Research and Development credit
-  530: 1241224.14
+  530: 1000000.00
 
   # Not currently used
-  535: 1241224.14
+  535:
 
   # Creative tax credit
-  540: 1241224.14
+  540: 241224.14
 
   # Total of R&D credit and creative tax credit
   545: 1241224.14
 
   # Land remediation tax credit
-  550: 1241224.14
+  550: 1000000.00
 
   # Life assurance company tax credit
-  555: 1241224.14
+  555: 241224.14
 
   # Total land remediation and life assurance company tax credit
   560: 1241224.14
 
   # Capital allowances first-year tax credit
-  565: 1241224.14
+  565:
 
   # Surplus Research and Development credits or creative tax credit payable
   570: 0.00
@@ -397,7 +397,7 @@ ct600:
   575: 1241082.02
 
   # Capital allowances first-year tax credit payable
-  580: 1241224.14
+  580:
 
   # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
   # included
@@ -416,7 +416,7 @@ ct600:
   600:
 
   # Tax overpaid including surplus or payable credits
-  605: 3723530.30
+  605: 2482306.16
 
   # Group tax refunds surrendered to this company
   610: 1241224.14
@@ -714,7 +714,7 @@ ct600:
   890: 1241082.02
 
   # Payable capital allowances first-year tax credit
-  895: 1241224.14
+  895:
 
   # The following amount is to be surrendered
   900: 91231244.84
@@ -768,7 +768,7 @@ ct600:
   975: Bunch McGochlan
 
   # Date
-  980: 2020-01-01
+  980: 2026-12-01
 
   # Status
   985: Director of Ops
@@ -778,4 +778,4 @@ ct600a:
   10:
     - {name: Bunch McGochlan, amount: 2000}
   25:
-    - {name: Bunch McGochlan, repaid: 2000, date: 2021-09-30}
+    - {name: Bunch McGochlan, repaid: 2000, date: 2025-09-30}
