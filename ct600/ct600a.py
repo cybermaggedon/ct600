@@ -3,11 +3,12 @@
 import re
 import warnings
 from calendar import monthrange
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from time import strptime
 
 from .exceptions import BundleCreationError
+from .file_operations import normalize_form_values
 
 _PENNY = Decimal('0.01')
 _MAX_POUNDS = 99999999999
@@ -31,6 +32,11 @@ def _nine_months_after(end):
     last = monthrange(year, month)[1]
     day = last if end.day == monthrange(end.year, end.month)[1] else min(end.day, last)
     return date(year, month, day)
+
+
+def _within_year(start, end):
+    """An accounting period cannot include the first anniversary of its start."""
+    return start <= end and (end.year, end.month, end.day) < (start.year + 1, start.month, start.day)
 
 
 def _rate(day):
@@ -91,10 +97,11 @@ def _loan_rates(page, total, start, end, today):
 
 
 def _tax(page, box, pounds, rates):
+    """Return the tax and how many whole pounds it allocates to the higher rate."""
     low, high = (_at_rate(pounds, rate) for rate in rates)
     if low == high:
         _check(page, box, low)
-        return low
+        return low, 0
     # The form has no loan origination dates, so the rate split cannot be inferred.
     label = f'CT600A box A{box}'
     if page.get(box) is None:
@@ -102,7 +109,16 @@ def _tax(page, box, pounds, rates):
     amount = _money(page[box], label)
     if not low <= amount <= high:
         raise BundleCreationError(f'{label} must be between {low:.2f} and {high:.2f}')
-    return amount
+
+    # Each rate change is greater than a penny per pound. Undoing the
+    # rounding therefore yields at most one possible whole-pound split.
+    base, higher = rates
+    extra = amount - pounds * base
+    high_pounds = int((extra / (higher - base)).to_integral_value(rounding=ROUND_HALF_UP))
+    tax = (pounds - high_pounds) * base + high_pounds * higher
+    if tax.quantize(_PENNY, rounding=ROUND_HALF_UP) != amount:
+        raise BundleCreationError(f'{label} does not match a whole-pound split between rates')
+    return amount, high_pounds
 
 
 def _rows(page, box):
@@ -112,6 +128,8 @@ def _rows(page, box):
     if not isinstance(rows, list) or len(rows) > 999:
         raise BundleCreationError(f'CT600A box A{box}: expected a list of up to 999 loans')
     fields = {'name', 'amount'} if box == 10 else {'name', 'repaid', 'released', 'date'}
+    if box == 50:
+        fields.add('period_end')
     for index, row in enumerate(rows, 1):
         label = f'CT600A box A{box} row {index}'
         if not isinstance(row, dict) or not row.keys() <= fields:
@@ -139,6 +157,15 @@ def _relief(page, box, end, cutoff, today, rates, balances):
             raise BundleCreationError(f'{label}: date must be after box 35 and not in the future')
         if (when <= cutoff) != (box == 25):
             raise BundleCreationError(f'{label}: use A25 through {cutoff} and A50 for later relief due now')
+        if box == 50:
+            period_end = _date(row.get('period_end'), label + ' period_end')
+            if not _within_year(when, period_end):
+                raise BundleCreationError(f'{label}: period_end must close a period containing the repayment')
+            # CTA 2010 s458(5): the second nine-month clock starts at the
+            # end of the repayment period, not the date of the payment.
+            due_on = _nine_months_after(period_end) + timedelta(days=1)
+            if today < due_on:
+                raise BundleCreationError(f'{label}: relief is not available until {due_on}')
         loan = {'Name': name}
         if paid:
             loan['AmountRepaid'] = f'{paid}.00'
@@ -153,9 +180,9 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     _check(page, box + 5, repaid)
     _check(page, box + 10, released)
     _check(page, box + 15, total)
-    due = _tax(page, box + 20, total, rates)
+    due, high_pounds = _tax(page, box + 20, total, rates)
     if not loans:
-        return None, due
+        return None, due, high_pounds
     section = {'Loan': loans}
     if repaid:
         section['TotalAmountRepaid'] = f'{repaid}.00'
@@ -163,40 +190,83 @@ def _relief(page, box, end, cutoff, today, rates, balances):
         section['TotalAmountReleasedOrWritten'] = f'{released}.00'
     section['TotalLoans'] = f'{total}.00'
     section['ReliefDue'] = f'{due:.2f}'
-    return section, due
+    return section, due, high_pounds
 
 
-def _main_tax(main, payable):
+def _main_tax(main, payable, start):
     """Include A80 once. Never silently overwrite a conflicting self-assessment."""
     def amount(box):
         value = main.get(box)
         return _money(value, f'CT600 box {box}') if value is not None else Decimal(0)
 
-    net = amount(475) if main.get(475) is not None else amount(440) - amount(470)
-    charge = net + payable + amount(500) + amount(501) + amount(502) + amount(505)
+    net = amount(440) - amount(470) if main.get(440) is not None else amount(475)
+    if net < 0:
+        raise BundleCreationError('CT600 box 470 cannot exceed box 440')
+    charge = net + payable + amount(500) + amount(501) + amount(505)
     balance = charge - amount(515)
     assessed = max(balance, 0)
-    totals = {480: payable, 510: charge, 525: assessed, 528: assessed + amount(526) + amount(527)}
+    totals = {
+        475: net, 480: payable, 510: charge, 525: assessed,
+        528: assessed + amount(526) + amount(527),
+    }
+    if balance < 0:
+        totals[520] = -balance
+    elif main.get(520) is not None:
+        raise BundleCreationError('CT600 box 520 must be blank when 515 does not exceed 510')
+
+    # Each credit offsets only the assessment left after the previous credit.
+    # Derive the payable amounts from the new assessment, not stale user totals.
+    if start > date(2020, 3, 31) and any(main.get(b) is not None for b in (565, 580, 895)):
+        raise BundleCreationError('CT600 boxes 565, 580 and 895 require a period starting before April 2020')
+    remaining = assessed
+    for credit, surplus in ((545, 570), (560, 575), (565, 580)):
+        remaining -= amount(credit)
+        if remaining < 0 or main.get(surplus) is not None:
+            totals[surplus] = max(-remaining, 0)
+        remaining = max(remaining, 0)
+
     for box, value in totals.items():
         _check(main, box, value, 'CT600 box ')
-    outstanding = assessed - amount(545) - amount(560) - amount(565) - amount(595)
-    for box, value in ((520, -balance), (600, outstanding), (605, -outstanding)):
+    for box in (555, 585):
+        if amount(box) > assessed:
+            raise BundleCreationError(f'CT600 box {box} cannot exceed box 525')
+
+    paid = amount(595)
+    outstanding = remaining - paid - sum(totals.get(b, 0) for b in (570, 575, 580))
+    for box, value in ((600, outstanding), (605, -outstanding)):
         if main.get(box) is not None:
             if value < 0:
                 raise BundleCreationError(f'CT600 box {box} must be blank')
             _check(main, box, value, 'CT600 box ')
+
+    # Repayment requests must match their source, and cannot be zero in XML.
+    refunds = {865: paid - remaining, 870: -balance,
+               890: totals.get(575, 0), 895: totals.get(580, 0)}
+    for box, value in refunds.items():
+        if main.get(box) is not None:
+            if value <= 0:
+                raise BundleCreationError(f'CT600 box {box} must be blank')
+            _check(main, box, value, 'CT600 box ')
+    if main.get(865) is not None:
+        totals[605] = -outstanding
     return {box: f'{value:.2f}' for box, value in totals.items()}
 
 
 def prepare_ct600a(form_values, *, today=None):
     """Return the ordered LoansByCloseCompanies fields and linked CT600 tax boxes."""
+    form_values = normalize_form_values(form_values)
     main = form_values['ct600']
+    if main.get(502) is not None or main.get(987) is not None:
+        raise BundleCreationError('CT600 boxes 502 and 987 (Electricity Generator Levy) are not supported')
     page = form_values.get('ct600a')
     if page is not None and not isinstance(page, dict):
         raise BundleCreationError('ct600a must be a mapping of CT600A box numbers')
     if not page or all(value is None for value in page.values()):
         if main.get(95) or main.get(480) is not None or main.get(485):
             raise BundleCreationError('CT600 boxes 95, 480 and 485 require a completed ct600a section')
+        if (main.get(475) is None and main.get(440) is not None
+                and _money(main[440], 'CT600 box 440') > 0):
+            raise BundleCreationError('CT600 box 475 is required when box 440 is positive')
         return {}, {}
     if main.get(95) is not None and main[95] is not True:
         raise BundleCreationError('CT600 box 95 must be true when supplying CT600A')
@@ -207,8 +277,8 @@ def prepare_ct600a(form_values, *, today=None):
         raise BundleCreationError('CT600A box A5 must be true or false')
     start = _date(main.get(30), 'CT600 box 30')
     end = _date(main.get(35), 'CT600 box 35')
-    if end < start:
-        raise BundleCreationError('CT600 box 35 must not precede box 30')
+    if not _within_year(start, end):
+        raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
     result = {'BeforeEndPeriod': 'yes' if page[5] else 'no'}
     balances = {}
     loans = []
@@ -223,15 +293,26 @@ def prepare_ct600a(form_values, *, today=None):
     if today is None:
         today = datetime.now(timezone.utc).date()
     rates = _loan_rates(page, total, start, end, today)
-    charge = _tax(page, 20, total, rates)
+    charge, advanced_high = _tax(page, 20, total, rates)
+    if charge and rates[1] == Decimal('0.3575') and today < date(2027, 4, 6):
+        warnings.warn(
+            'HMRC cannot accept the statutory 35.75% CT600A rate before 6 April 2027 '
+            '(errors 9466/9469). For an interim filing enter A20 at 33.75% and '
+            'amend the return after the service update.', stacklevel=2
+        )
     if loans:
         result['LoansInformation'] = {
             'Loan': loans, 'TotalLoans': f'{total}.00', 'TaxChargeable': f'{charge:.2f}'
         }
 
     cutoff = _nine_months_after(end)
-    early, relief = _relief(page, 25, end, cutoff, today, rates, balances)
-    late, later_relief = _relief(page, 50, end, cutoff, today, rates, balances)
+    early, relief, early_high = _relief(page, 25, end, cutoff, today, rates, balances)
+    late, later_relief, late_high = _relief(page, 50, end, cutoff, today, rates, balances)
+    if rates[0] != rates[1]:
+        # A45 and A70 draw on the same two pools of advances as A20.
+        remaining_high = advanced_high - early_high - late_high
+        if not 0 <= remaining_high <= sum(balances.values()):
+            raise BundleCreationError('CT600A A45 and A70 must use the same rate allocation as A20')
     if early:
         result['ReliefEarlierThan'] = early
     if late:
@@ -245,12 +326,8 @@ def prepare_ct600a(form_values, *, today=None):
         raise BundleCreationError('CT600A box A75 must cover A15 and be at most 11 digits')
     if outstanding:
         result['TotalLoansOutstanding'] = f'{outstanding}.00'
-    if max(relief, later_relief) > charge:
-        raise BundleCreationError('CT600A boxes A45 and A70 cannot individually exceed A20')
     # Separate half-penny rounding of the two reliefs can exceed A20 by a penny.
-    if relief + later_relief > charge + _PENNY:
-        raise BundleCreationError('CT600A combined relief in A45 and A70 exceeds A20')
     payable = max(charge - relief - later_relief, Decimal(0))
     _check(page, 80, payable)
     result['TaxPayable'] = f'{payable:.2f}'
-    return result, _main_tax(main, payable)
+    return result, _main_tax(main, payable, start)

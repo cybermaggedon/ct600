@@ -109,7 +109,7 @@ class TestLoadFormValues:
             
             assert isinstance(result, dict)
             assert "ct600" in result
-            assert result["ct600"]["1"] == "Test Company"
+            assert result["ct600"][1] == "Test Company"
     
     def test_load_form_values_unknown_extension_yaml_fallback(self):
         """Test loading with unknown extension falls back to YAML."""
@@ -125,7 +125,7 @@ class TestLoadFormValues:
         json_content = '{"test": "value"}'
         
         with patch("builtins.open", mock_open(read_data=json_content)):
-            with patch("yaml.safe_load", side_effect=yaml.YAMLError("Not YAML")):
+            with patch("yaml.load", side_effect=yaml.YAMLError("Not YAML")):
                 result = load_form_values("values.txt")
                 
                 assert result == {"test": "value"}
@@ -144,12 +144,25 @@ class TestLoadFormValues:
         invalid_content = "invalid: yaml: content: {"
         
         with patch("builtins.open", mock_open(read_data=invalid_content)):
-            with patch("yaml.safe_load", side_effect=yaml.YAMLError("Parse error")):
-                with patch("json.loads", side_effect=json.JSONDecodeError("Parse error", "", 0)):
-                    with pytest.raises(FileOperationError) as exc_info:
-                        load_form_values("values.yaml")
-                    
-                    assert "Could not read form values file" in str(exc_info.value)
+            with pytest.raises(FileOperationError) as exc_info:
+                load_form_values("values.yaml")
+
+            assert "Could not read form values file" in str(exc_info.value)
+            assert exc_info.value.filename == "values.yaml"
+
+    @pytest.mark.parametrize(("suffix", "text"), [
+        ("yaml", "ct600: {515: 100, '515': 300}"),
+        ("yaml", "ct600: {515: 100, 515: 300}"),
+        ("yaml", "ct600a: {'05': true, 5: false}"),
+        ("yaml", "ct600a: {25: [{repaid: 10, repaid: 20}]}"),
+        ("json", '{"ct600": {"515": 100, "515": 300}}'),
+        ("json", '{"ct600a": {"10": [], "010": []}}'),
+    ])
+    def test_duplicate_form_keys(self, tmp_path, suffix, text):
+        path = tmp_path / f"values.{suffix}"
+        path.write_text(text)
+        with pytest.raises(FileOperationError, match="Duplicate form key"):
+            load_form_values(path)
 
 
 class TestLoadConfigFile:
@@ -385,7 +398,7 @@ class TestIntegration:
         
         try:
             result = load_form_values(yaml_file)
-            assert result == yaml_data
+            assert result == {"ct600": {1: "Test Company", 2: "12345678"}}
         finally:
             os.unlink(yaml_file)
         
@@ -396,7 +409,7 @@ class TestIntegration:
         
         try:
             result = load_form_values(json_file)
-            assert result == json_data
+            assert result == {"ct600": {1: "Test Company", 2: "12345678"}}
         finally:
             os.unlink(json_file)
     

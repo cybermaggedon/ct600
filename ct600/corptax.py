@@ -4,6 +4,7 @@ from lxml import etree as ET
 import base64
 from . computations import Computations
 from .ct600a import prepare_ct600a
+from .file_operations import normalize_form_values
 import sys
 
 nsmap = {
@@ -82,16 +83,7 @@ class InputBundle:
     def __init__(self, comps, accts, form_values, params, atts):
         self.comps = comps
         self.accts = accts
-        self.form_values = form_values
-        # JSON object keys are strings, unlike the numeric keys in the YAML template.
-        for section in ("ct600", "ct600a"):
-            boxes = form_values.get(section)
-            if isinstance(boxes, dict) and isinstance(next(iter(boxes), None), str):
-                numbered = {
-                    int(k) if isinstance(k, str) and k.isdecimal() else k: v
-                    for k, v in boxes.items()
-                }
-                self.form_values = {**self.form_values, section: numbered}
+        self.form_values = normalize_form_values(form_values)
         self.params = params
         self.atts = atts
 
@@ -314,7 +306,7 @@ class InputBundle:
                 },
             },
             "CalculationOfTaxOutstandingOrOverpaid": {
-                "NetCorporationTaxLiability": Box(475, kind="money"),
+                "NetCorporationTaxLiability": tax_box(475),
                 "LoansToParticipators": loan_tax.get(480),
                 "CT600AreliefDue": "yes" if "LoanLaterReliefNow" in loans else None,
                 "CFCtaxPayable": Box(490, kind="money"),
@@ -327,7 +319,7 @@ class InputBundle:
                 "TaxChargeable": tax_box(510),
                 "IncomeTax": {
                     "DeductedIncomeTax": Box(515, kind="money"),
-                    "TaxRepayable": Box(520, kind="money"),
+                    "TaxRepayable": tax_box(520),
                 },
                 "TaxPayable": tax_box(525),
                 "CJRSoverpaymentsNowDue": Box(526, kind="money"),
@@ -343,16 +335,16 @@ class InputBundle:
                 "LifeAssuranceCompanyCredit": Box(555, kind="money"),
                 "LandOrLifeCredit": Box(560, kind="money"),
                 "CapitalAllowancesFirstYearCredit": Box(565, kind="money"),
-                "SurplusResearchAndDevelopmentCreditsOrCreativeCreditPayable": Box(570, kind="money"),
-                "LandOrLifeCreditPayable": Box(575, kind="money"),
-                "CapitalAllowancesFirstYearCreditPayable": Box(580, kind="money"),
+                "SurplusResearchAndDevelopmentCreditsOrCreativeCreditPayable": tax_box(570),
+                "LandOrLifeCreditPayable": tax_box(575),
+                "CapitalAllowancesFirstYearCreditPayable": tax_box(580),
                 "RingFenceCorpTaxIncluded": Box(585, kind="money"),
                 "NIcorporationTaxIncluded": Box(586, kind="money"),
                 "RingFenceSupplementaryChargeIncluded": Box(590, kind="money"),
                 "TaxAlreadyPaid": Box(595, kind="money"),
                 "TaxOutstandingOrOverpaid": {
                     "TaxOutstanding": Box(600, kind="money"),
-                    "TaxOverpaid": Box(605, kind="money"),
+                    "TaxOverpaid": tax_box(605),
                 },
                 "RefundsSurrendered": Box(610, kind="money"),
                 "RandDExpenditureCreditsSurrendered": Box(615, kind="money"),

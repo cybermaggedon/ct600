@@ -97,24 +97,35 @@ ct600a:
   made in this period still outstanding at its end. A75 is the balance at
   that date **before** subsequent repayments. Enter it separately if earlier
   periods' loans are also outstanding; otherwise it defaults to A15.
-* Use A25 for repayments within nine months of period end. A50 has the same
-  columns but is only for later repayments **where relief is already due**.
-  Use the same name as in A10. Enter `repaid` for repayments (total per
+* Use A25 for repayments within nine months of period end. For each later
+  repayment, release or write-off in A50, also supply `period_end`, the end
+  of the accounting period **in which it happened**. Under [CTA 2010
+  s458](https://www.legislation.gov.uk/ukpga/2010/4/section/458), relief is
+  available only after nine months from that date. For example, a repayment
+  on 30 November 2026 with `period_end: 2026-12-31` qualifies from 1 October
+  2027. This extra date is checked locally, not sent to HMRC.
+* Use the same name as in A10. Enter `repaid` for repayments (total per
   account with the last repayment date), `released` for a release or
   write-off (one row per event), or both. Use whole pounds for loan amounts.
 * Totals and tax are calculated. For a period spanning a change in the
   section 455 rate, supply A20 and any applicable A45 and A70 in pounds
-  and pence, using the rates when the loans were made. The calculation
-  uses 35.75% for new advances from 6 April 2026. Until 6 April 2027,
+  and pence, using the rates when the loans were made. The repayments in
+  A25 and A50 together cannot exceed the advances at either rate. The
+  calculation uses 35.75% for new advances from 6 April 2026 and warns
+  when the online service cannot accept that rate. Until 6 April 2027,
   [HMRC's online service](https://www.gov.uk/guidance/changes-and-issues-affecting-the-corporation-tax-online-service#loans-to-participators)
   still checks 33.75%. To file early at that rate, enter A20 calculated at
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
-  480 (including zero), and ticks 485 only for A70. Boxes 510, 525 and 528
-  include the loan tax. Leave these calculated boxes blank to have them
-  filled in, or enter matching figures. Review any outstanding or overpaid
-  tax in boxes 600 and 605. Conflicting figures stop generation.
+  480 (including zero), and ticks 485 only for A70. The calculation uses
+  box 440 less box 470 for 475 and includes the loan tax in 510, 525 and
+  528. Leave calculated boxes blank, or enter matching figures. Review
+  income tax refunds, payable credits and repayment requests after changing
+  a loan. Conflicting figures stop generation, as do unsupported Electricity
+  Generator Levy entries (502 and 987).
+* Quoted and unquoted numeric box keys mean the same thing. Duplicate
+  keys are rejected in both YAML and JSON.
 
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.

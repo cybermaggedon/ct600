@@ -12,7 +12,7 @@ from .constants import (
     YAML_EXTENSIONS, JSON_EXTENSIONS
 )
 from .exceptions import (
-    FileOperationError, SchemaValidationError
+    BundleCreationError, FileOperationError, SchemaValidationError
 )
 
 
@@ -83,6 +83,41 @@ def load_accounts_file(filepath: str) -> bytes:
         )
 
 
+def _form_mapping(pairs):
+    """Canonicalise keys before inserting them, while duplicates are still visible."""
+    result = {}
+    for key, value in pairs:
+        if isinstance(key, str) and key.isdecimal():
+            key = int(key)
+        if key in result:
+            raise BundleCreationError(f"Duplicate form key {key!r}")
+        result[key] = value
+    return result
+
+
+class _FormLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        # Box numbers are always decimal, even with leading zeros. Leave the
+        # values to SafeLoader so dates, numbers and checkboxes retain their types.
+        return _form_mapping(
+            (key.value, self.construct_object(value, deep=deep))
+            for key, value in node.value
+        )
+
+
+def normalize_form_values(values):
+    """Apply the same numeric key rules to mappings supplied directly by callers."""
+    result = values
+    for section in ("ct600", "ct600a"):
+        boxes = values.get(section)
+        if isinstance(boxes, dict) and any(isinstance(key, str) for key in boxes):
+            if result is values:
+                result = values.copy()
+            result[section] = _form_mapping(boxes.items())
+    return result
+
+
 def load_form_values(filepath: str) -> Dict[str, Any]:
     """Load form values from YAML or JSON file.
     
@@ -101,16 +136,15 @@ def load_form_values(filepath: str) -> Dict[str, Any]:
         with open(filepath, "r", encoding="utf-8") as f:
             content = f.read()
             
-        if path.suffix.lower() in YAML_EXTENSIONS:
-            return yaml.safe_load(content)
-        elif path.suffix.lower() in JSON_EXTENSIONS:
-            return json.loads(content)
-        else:
-            # Try YAML first, then JSON
-            try:
-                return yaml.safe_load(content)
-            except yaml.YAMLError:
-                return json.loads(content)
+        suffix = path.suffix.lower()
+        if suffix in JSON_EXTENSIONS:
+            return json.loads(content, object_pairs_hook=_form_mapping)
+        try:
+            return yaml.load(content, Loader=_FormLoader)
+        except yaml.YAMLError:
+            if suffix in YAML_EXTENSIONS:
+                raise
+            return json.loads(content, object_pairs_hook=_form_mapping)
                 
     except Exception as e:
         raise FileOperationError(

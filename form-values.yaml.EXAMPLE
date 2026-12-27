@@ -765,5 +765,5 @@ ct600a:
   25:
     # - {name: , repaid: , released: , date: YYYY-MM-DD}
   50:
-    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+    # - {name: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
   75:

@@ -241,9 +241,9 @@ ct600a:
   # A25: repaid or released within nine months after period end
   25:
     # - {name: , repaid: , released: , date: YYYY-MM-DD}
-  # A50: later repayments or releases for which relief is now due
+  # A50: later relief; period_end is the accounting year/period end of repayment
   50:
-    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+    # - {name: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
   # A75: outstanding at period end, including earlier periods (defaults to A15)
   75:
   # Only needed if the loan tax rate changed during the return period:

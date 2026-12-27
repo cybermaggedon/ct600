@@ -302,7 +302,7 @@ ct600:
   435: 1241224.14
 
   # Corporation Tax chargeable
-  440: 142.12
+  440: 148004.99
 
   # Community Investment relief
   445: 11224.22
@@ -321,7 +321,7 @@ ct600:
   465: 12424.14
 
   # Total reliefs and deduction in terms of tax
-  470: 11224.14
+  470: 147862.87
 
   # CJRS and Job Support Scheme received
   471: 1241224.14
@@ -416,13 +416,13 @@ ct600:
   565: 1241224.14
 
   # Surplus Research and Development credits or creative tax credit payable
-  570: 1241224.14
+  570: 0.00
 
   # Land remediation or life assurance company tax credit payable
-  575: 1241224.14
+  575: 0.00
 
   # Capital allowances first-year tax credit payable
-  580: 1241224.14
+  580: 1229382.02
 
   # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
   # included
@@ -730,10 +730,10 @@ ct600:
   860: 91231244
 
   # Repayment of Corporation Tax
-  865: 91231244
+  865: 1241224.14
 
   # Repayment of Income Tax
-  870: 91231244
+  870:
 
   # Payable Research and Development Tax Credit
   875: 91231244
@@ -745,10 +745,10 @@ ct600:
   885: 91231244
 
   # Payable land remediation or life assurance company tax credit
-  890: 91231244
+  890:
 
   # Payable capital allowances first-year tax credit
-  895: 91231244
+  895: 1229382.02
 
   # The following amount is to be surrendered
   900: 91231244
@@ -821,7 +821,7 @@ ct600a:
   40: 2000
   45: 650.00
   50:
-    - {name: Bunch McGochlan, repaid: 2000, date: 2021-11-15}
+    - {name: Bunch McGochlan, repaid: 2000, date: 2021-11-15, period_end: 2021-12-31}
   55: 2000
   65: 2000
   70: 650.00
