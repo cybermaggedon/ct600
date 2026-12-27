@@ -130,6 +130,7 @@ def _rows(page, box):
     if not isinstance(rows, list) or (box == 10 and len(rows) > 999):
         raise BundleCreationError(f'CT600A box A{box}: expected a list of up to 999 loans')
     fields = {'name', 'amount'} if box == 10 else {'name', 'repaid', 'released', 'date'}
+    fields.add('account_id')
     if box == 50:
         fields.add('period_end')
     for index, row in enumerate(rows, 1):
@@ -139,14 +140,19 @@ def _rows(page, box):
         name = row.get('name')
         if not isinstance(name, str) or not _NAME.fullmatch(name.strip()):
             raise BundleCreationError(f'{label}: name must contain 2 to 56 HMRC-permitted characters')
-        yield label, name.strip(), row
+        account_id = row.get('account_id')
+        if account_id is not None:
+            if type(account_id) not in (int, str) or not str(account_id).strip():
+                raise BundleCreationError(f'{label}: account_id must be a non-empty string or integer')
+            account_id = str(account_id).strip()
+        yield label, name.strip(), account_id, row
 
 
 def _relief(page, box, end, cutoff, today, rates, balances):
     """Build either A25–A45 (early) or A50–A70 (later relief due now)."""
     payments = {}
     releases = []
-    for label, name, row in _rows(page, box):
+    for label, name, account_id, row in _rows(page, box):
         paid = _money(row['repaid'], label + ' repaid') if row.get('repaid') is not None else 0
         written = _pounds(row.get('released'), label + ' released')
         if not paid and not written:
@@ -171,11 +177,20 @@ def _relief(page, box, end, cutoff, today, rates, balances):
         if today > deadline:
             raise BundleCreationError(f'{label}: the relief claim deadline was {deadline}')
 
+        # A25 and A50 share the same exact account balance. Only the amounts
+        # reported in the XML are truncated, never the ledger debits.
+        accounts = balances.get(name)
+        if not accounts or account_id not in accounts:
+            raise BundleCreationError(f'{label}: name and account_id must match an A10 account')
+        if paid + written > accounts[account_id]:
+            raise BundleCreationError(f'{label}: relief exceeds the outstanding A10 balance for {name}')
+        accounts[account_id] -= paid + written
+
         # HMRC wants one repayment total and the latest date per account.
-        # Combining before checking each date could revive an expired claim.
         if paid:
-            previous, latest = payments.get(name, (0, when))
-            payments[name] = previous + paid, max(latest, when)
+            key = name, account_id
+            previous, latest = payments.get(key, (0, when))
+            payments[key] = previous + paid, max(latest, when)
         if written:
             releases.append((name, written, when))
 
@@ -184,13 +199,10 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     loans = []
 
     def add(name, field, amount, when):
-        if amount > balances.get(name, 0):
-            raise BundleCreationError(f'CT600A box A{box}: relief exceeds the outstanding A10 loans for {name}')
-        balances[name] -= amount
         loans.append({'Name': name, field: f'{amount}.00', 'Date': when.isoformat()})
 
     repaid = released = 0
-    for name, (paid, latest) in payments.items():
+    for (name, _), (paid, latest) in payments.items():
         # Only discard pence once, after adding the eligible payments.
         whole = int(paid)
         if not whole:
@@ -207,7 +219,7 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     _check(page, box + 15, total)
     due, high_range = _tax(page, box + 20, total, rates)
     if not loans:
-        return None, due, high_range
+        return None, total, due, high_range
     section = {'Loan': loans}
     if repaid:
         section['TotalAmountRepaid'] = f'{repaid}.00'
@@ -215,31 +227,50 @@ def _relief(page, box, end, cutoff, today, rates, balances):
         section['TotalAmountReleasedOrWritten'] = f'{released}.00'
     section['TotalLoans'] = f'{total}.00'
     section['ReliefDue'] = f'{due:.2f}'
-    return section, due, high_range
+    return section, total, due, high_range
 
 
 def _financial_year_taxes(main):
-    """Select the rows to send and compute the tax on their reported profit."""
+    """Check whole-pound FY shares before combining each year's rated rows."""
+    associated = any(main.get(b) is not None for b in (326, 327, 328)) or main.get(329)
+    if not main.get(330):
+        if associated or main.get(380) or any(
+            main.get(b) or main.get(b + 10) for rows in FY_PROFITS.values() for b in rows
+        ):
+            raise BundleCreationError('CT600 box 330 and a rated first-year row are required')
+        return {}
+
+    start = _date(main.get(30), 'CT600 box 30')
+    end = _date(main.get(35), 'CT600 box 35')
+    if not _within_year(start, end):
+        raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
+    first_year = start.year - (start.month < 4)
+    boundary = date(first_year + 1, 3, 31)
+    split = end > boundary
+    days = (end - start).days + 1
+    first_days = (min(end, boundary) - start).days + 1
+    profits = int(_money(main.get(315), 'CT600 box 315'))
+    # HMRC rule 9198 rounds the first share half up. Assign the remainder
+    # to the second year rather than independently rounding both shares.
+    first_share = (profits * first_days + days // 2) // days
     taxes = {}
-    profits = 0
-    # A cross-year period may require a zero-profit row after apportionment.
-    # A spare year number alone does not mean the return spans two years.
-    split = False
-    if main.get(315) and (main.get(330) or main.get(380)):
-        start = _date(main.get(30), 'CT600 box 30')
-        end = _date(main.get(35), 'CT600 box 35')
-        split = start.year - (start.month < 4) != end.year - (end.month < 4)
     for year, rows in FY_PROFITS.items():
-        zero_share = split and not any(main.get(b) for b in rows)
+        expected = first_share if year == 330 else profits - first_share
+        applicable = year == 330 or split
+        year_profit = 0
+        has_rows = False
         for box in rows:
             rate_box, tax_box = box + 5, box + 10
             raw_profit = main.get(box)
             rate = main.get(rate_box)
-            required_zero = zero_share and box == rows[0] and raw_profit == 0 and rate
+            required_zero = applicable and not expected and raw_profit == 0 and rate and main.get(year)
             if not raw_profit and not main.get(tax_box) and not required_zero:
                 continue
-            if not main.get(year):
-                raise BundleCreationError(f'CT600 box {year} is required for box {box}')
+            if not applicable:
+                raise BundleCreationError('CT600 financial year two falls outside the return period')
+            expected_year = first_year if year == 330 else first_year + 1
+            if str(main.get(year)) != str(expected_year):
+                raise BundleCreationError(f'CT600 box {year} must be {expected_year} for the return period')
             if raw_profit is None:
                 raise BundleCreationError(f'CT600 box {box} is required for box {tax_box}')
             profit = int(_money(raw_profit, f'CT600 box {box}'))
@@ -249,14 +280,18 @@ def _financial_year_taxes(main):
             tax = _at_rate(profit, percentage / 100)
             _check(main, tax_box, tax, 'CT600 box ')
             taxes[tax_box] = tax
-            profits += profit
-    if taxes:
-        if not any(box + 10 in taxes for box in FY_PROFITS[330]):
-            raise BundleCreationError('CT600 financial year two requires financial year one')
-        if any(box + 10 in taxes for box in FY_PROFITS[380]) != split:
-            raise BundleCreationError('CT600 financial year two must match the return period')
-        if main.get(315) is not None and int(_money(main[315], 'CT600 box 315')) != profits:
-            raise BundleCreationError('CT600 financial-year profits must add up to box 315')
+            has_rows = True
+            year_profit += profit
+        if year_profit != expected:
+            count = first_days if year == 330 else days - first_days
+            raise BundleCreationError(
+                f'CT600 box {year}: expected £{expected} of box 315 for {count}/{days} days, '
+                f'got £{year_profit}'
+            )
+        if not has_rows and ((profits and split) or (year == 330 and associated)):
+            raise BundleCreationError(f'CT600 box {year} requires a rated row even for zero profit')
+    if taxes and not any(box + 10 in taxes for box in FY_PROFITS[330]):
+        raise BundleCreationError('CT600 financial year two requires financial year one')
     return taxes
 
 
@@ -310,20 +345,22 @@ def _main_tax(main, payable=None, start=None):
         net = amount(475)
     if net < 0:
         raise BundleCreationError('CT600 box 470 cannot exceed box 440')
+    assessment = {}
     if payable is None:
         if main.get(475) is None and amount(440) > 0:
             raise BundleCreationError('CT600 box 475 is required when box 440 is positive')
         _check(main, 475, net, 'CT600 box ')
         subtotal(510, (475, 500, 501, 505))
-        return {box: f'{value:.2f}' for box, value in totals.items()}
+        charge = amount(510)
+    else:
+        charge = net + payable + amount(500) + amount(501) + amount(505)
+        assessment.update({475: net, 480: payable, 510: charge})
 
-    charge = net + payable + amount(500) + amount(501) + amount(505)
     balance = charge - amount(515)
     assessed = max(balance, 0)
-    assessment = {
-        475: net, 480: payable, 510: charge, 525: assessed,
-        528: assessed + amount(526) + amount(527),
-    }
+    assessment[525] = assessed
+    if payable is not None or 526 in totals or main.get(527) is not None or main.get(528) is not None:
+        assessment[528] = assessed + amount(526) + amount(527)
     if balance < 0:
         assessment[520] = -balance
     elif main.get(520) is not None:
@@ -331,7 +368,8 @@ def _main_tax(main, payable=None, start=None):
 
     # Each credit offsets only the assessment left after the previous credit.
     # Derive the payable amounts from the new assessment, not stale user totals.
-    if start > date(2020, 3, 31) and any(main.get(b) is not None for b in (565, 580, 895)):
+    if (any(main.get(b) is not None for b in (565, 580, 895))
+            and (start or _date(main.get(30), 'CT600 box 30')) > date(2020, 3, 31)):
         raise BundleCreationError('CT600 boxes 565, 580 and 895 require a period starting before April 2020')
     remaining = assessed
     for credit, surplus in ((545, 570), (560, 575), (565, 580)):
@@ -399,13 +437,18 @@ def prepare_ct600a(form_values, *, today=None):
     result = {'BeforeEndPeriod': 'yes' if page[5] else 'no'}
     balances = {}
     loans = []
-    for label, name, row in _rows(page, 10):
-        amount = _pounds(row.get('amount'), label + ' amount')
-        if not amount:
-            raise BundleCreationError(f'{label}: loan amount must be positive')
-        balances[name] = balances.get(name, 0) + amount
-        loans.append({'Name': name, 'AmountOfLoan': f'{amount}.00'})
-    total = sum(balances.values())
+    total = 0
+    for label, name, account_id, row in _rows(page, 10):
+        amount = _money(row.get('amount'), label + ' amount')
+        whole = int(amount)
+        if not whole:
+            raise BundleCreationError(f'{label}: loan amount must be positive and at least £1')
+        accounts = balances.setdefault(name, {})
+        if account_id in accounts or (accounts and (account_id is None or None in accounts)):
+            raise BundleCreationError(f'{label}: each A10 account for {name} needs a distinct account_id')
+        accounts[account_id] = amount
+        total += whole
+        loans.append({'Name': name, 'AmountOfLoan': f'{whole}.00'})
     _check(page, 15, total)
     if today is None:
         today = datetime.now(timezone.utc).date()
@@ -423,14 +466,14 @@ def prepare_ct600a(form_values, *, today=None):
         }
 
     cutoff = _nine_months_after(end)
-    early, relief, early_high = _relief(page, 25, end, cutoff, today, rates, balances)
-    late, later_relief, late_high = _relief(page, 50, end, cutoff, today, rates, balances)
+    early, early_total, relief, early_high = _relief(page, 25, end, cutoff, today, rates, balances)
+    late, late_total, later_relief, late_high = _relief(page, 50, end, cutoff, today, rates, balances)
     if rates[0] != rates[1]:
         # The intervals must permit an allocation where the higher-rate
         # principal left after both claims fits in the outstanding balance.
         least_claimed = early_high[0] + late_high[0]
         most_claimed = early_high[1] + late_high[1]
-        unclaimed = 100 * sum(balances.values())
+        unclaimed = 100 * (total - early_total - late_total)
         if least_claimed > advanced_high[1] or most_claimed + unclaimed < advanced_high[0]:
             raise BundleCreationError('CT600A A45 and A70 must use the same rate allocation as A20')
     if early:

@@ -235,16 +235,16 @@ class CT600CLI:
 ct600a:
   # A5: any loans repaid, released or written off within the period? true/false
   5:
-  # A10: outstanding loans made this period, in whole pounds
+  # A10: enter exact balances. Use distinct account_id values for repeated names.
   10:
-    # - {name: , amount: }
+    # - {name: , account_id: , amount: }
   # A25: one row per actual repayment or release, with its own date.
-  # Do not combine payments: eligibility is checked before grouping by name.
+  # Use the A10 name and account_id. Eligibility is checked before grouping.
   25:
-    # - {name: , repaid: , released: , date: YYYY-MM-DD}
+    # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD}
   # A50: one row per later event, including its accounting period end.
   50:
-    # - {name: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
+    # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
   # A75: outstanding at period end, including earlier periods (defaults to A15)
   75:
   # Only needed if the loan tax rate changed during the return period:

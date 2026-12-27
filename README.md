@@ -98,6 +98,10 @@ ct600a:
   made in this period still outstanding at its end. A75 is the balance at
   that date **before** subsequent repayments. Enter it separately if earlier
   periods' loans are also outstanding; otherwise it defaults to A15.
+* Give each A10 account for the same name a distinct `account_id` (for
+  example `director` and `expenses`). Repeat the same `name` and
+  `account_id` in A25 and A50. The identifier is optional for a unique
+  name and is not sent to HMRC.
 * Use A25 for repayments within nine months of period end. For each later
   repayment, release or write-off in A50, also supply `period_end`, the end
   of the accounting period **in which it happened**. Under [CTA 2010
@@ -110,11 +114,11 @@ ct600a:
   the deadline for a November 2021 repayment was 31 March 2026.
 * **Enter one row per actual payment, release or write-off.** Do not enter
   a combined amount with only the last date: it hides earlier deadlines.
-  Use the same name as in A10. The generator checks each date first. It
-  rejects ineligible rows rather than claiming them. Within each table it
-  adds `repaid` amounts per account, drops pence from the account total
-  and reports the last payment date. Each `released` amount is reported
-  separately. Use whole pounds for releases and A10 balances.
+  Enter A10 `amount` and each `repaid` amount including any pence.
+  The generator checks dates and the exact balance remaining across
+  both tables. Only then are the amounts converted to whole pounds for
+  HMRC. Each table reports the total repaid and last payment date for
+  each account. Enter `released` in whole pounds, one row per event.
 * Totals and tax are calculated. For a period spanning a change in the
   section 455 rate, supply A20 and any applicable A45 and A70 in pounds
   and pence, using the rates when the loans were made. The repayments in
@@ -125,17 +129,19 @@ ct600a:
   still checks 33.75%. To file early at that rate, enter A20 calculated at
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
-* Leave unused financial-year rows blank or zero. For each active row
-  enter the financial year, profit and percentage rate. The row tax is
-  calculated to the penny and checked if supplied. Leave box 535 blank:
-  HMRC prohibits it even when the amount is zero.
+* Leave unused financial-year rows blank or zero. When a period crosses
+  1 April, split box 315 by actual days, including both endpoints.
+  Round the first year's share to the nearest pound (half up) and put
+  the remainder in the second year. Each year's rate rows must add up
+  to that share. Enter a year, zero profit and an applicable rate in
+  any row for a required zero share, or to report associated companies
+  with no profits. Leave box 535 blank, even if the amount is zero.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
-  480 (including zero), and ticks 485 only for A70. The calculation
-  derives subtotals 430, 440, 470, 500, 526, 545 and 560 from their
-  component boxes before calculating 475, 510, 525 and 528. Leave
-  calculated boxes blank, or enter matching figures. Review
-  income tax refunds, payable credits and repayment requests after changing
-  a loan. Conflicting figures stop generation, as do unsupported
+  480 (including zero), and ticks 485 only for A70. Both ordinary CT600
+  and CT600A returns reconcile the tax charge in 510 with 525 (less
+  Income Tax deducted, minimum zero) and 528 (plus 526 and 527).
+  Review Income Tax refunds, payable credits and repayment requests after
+  changing a loan. Conflicting figures stop generation, as do unsupported
   Electricity Generator Levy (502 and 987) and AVEC/VGEC (541) entries.
 * Quoted and unquoted decimal box keys, including `+515`, mean the same
   thing. Duplicate keys are rejected in both YAML and JSON.

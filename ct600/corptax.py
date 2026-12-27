@@ -160,8 +160,6 @@ class InputBundle:
             if details:
                 return {"Year": Box(year, kind="year"), "Details": details}
 
-        first_year = financial_year(330)
-
         comp_ixbrl = base64.b64encode(self.comps).decode("utf-8")
         accounts_ixbrl = base64.b64encode(self.accts).decode("utf-8")
 
@@ -282,9 +280,9 @@ class InputBundle:
                         },
                         "StartingOrSmallCompaniesRate": Box(329, kind="yes")
                     },
-                    "FinancialYearOne": first_year,
+                    "FinancialYearOne": financial_year(330),
                     "FinancialYearTwo": financial_year(380),
-                } if first_year else None,
+                },
                 "CorporationTax": tax_box(430),
                 "MarginalReliefForRingFenceTrades": (
                     Box(435, kind="money") if self.form_values["ct600"].get(435) else None

@@ -173,7 +173,7 @@ def test_mixed_rate_period_requires_explicit_calculation(forms, test_config, sch
     ({510: 1900}, {25: None}, '510'),
     ({600: 1900}, {25: None}, '600'),
     ({}, {5: None}, 'A5'),
-    ({}, {10: [{'name': 'Alex Jones', 'amount': 12.01}]}, 'whole pounds'),
+    ({}, {10: [{'name': 'Alex Jones', 'amount': 12.001}]}, 'pounds and pence'),
     ({}, {10: [{'name': 'Alex Jones', 'amount': 0}]}, 'positive'),
     ({}, {10: [{'name': 'Alex Jones', 'amount': 1}] * 1000}, '999'),
     ({}, {15: 1000}, 'A15'),
@@ -531,7 +531,7 @@ def test_group_by_account_not_input_order_and_keep_write_offs_separate(forms, te
 @pytest.mark.parametrize('with_loans', [False, True])
 def test_no_profits_do_not_require_financial_year_placeholders(forms, test_config, schema, with_loans):
     main = forms['ct600']
-    main.update({155: None, 165: None, 315: 0, 326: 0, 330: 2023,
+    main.update({155: None, 165: None, 315: 0, 330: 2023,
                  335: 0, 340: 0, 345: 0, 440: None, 475: None, 495: 0})
     if with_loans:
         del forms['ct600a'][25]
@@ -625,3 +625,150 @@ def test_reportable_row_limit_applies_after_grouping(forms):
     ]
     with pytest.raises(BundleCreationError, match='999 reportable rows'):
         prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize('with_loans', [False, True])
+def test_calendar_2023_uses_actual_days_not_equal_shares(forms, test_config, schema, with_loans):
+    main = forms['ct600']
+    main.update({
+        30: '2023-01-01', 35: '2023-12-31', 155: 365000, 165: 365000, 315: 365000,
+        330: 2022, 335: 182500, 340: 19, 380: 2023, 385: 182500, 390: 25,
+        440: None, 475: 80300, 525: 80300,  # Consistent with the incorrect 50:50 split.
+    })
+    if with_loans:
+        forms['ct600a'][25][0]['date'] = '2024-06-30'
+    else:
+        del forms['ct600a']
+    with pytest.raises(BundleCreationError, match='90000.*90/365'):
+        render(forms, test_config, schema)
+    main.update({335: 80000, 350: 10000, 355: 19, 385: 275000, 475: 85850, 525: 85850})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '85850.00'
+    assert ctr.xpath('.//ct:Details/ct:Tax/text()', namespaces=NS) == ['15200.00', '1900.00', '68750.00']
+
+
+def test_leap_day_included_in_financial_year_share(forms):
+    main = forms['ct600']
+    main.update({30: '2024-01-01', 35: '2024-12-31', 315: 366,
+                 330: 2023, 335: 91, 340: 19, 380: 2024, 385: 275, 390: 19,
+                 440: None, 475: None})
+    del forms['ct600a'][25]
+    _, totals = prepare_ct600a(forms, today=AS_OF)
+    assert totals[345] == '17.29'
+    assert totals[395] == '52.25'
+    main.update({335: 90, 385: 276})
+    with pytest.raises(BundleCreationError, match='91/366'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize(('end', 'first', 'second'), [
+    ('2024-04-01', 1, 0),  # Exactly half a pound rounds up in FY1.
+    ('2024-04-30', 0, 1),
+])
+def test_required_zero_share_in_second_rate_row(forms, test_config, schema, end, first, second):
+    forms['ct600'].update({
+        30: '2024-03-31', 35: end, 315: 1, 330: 2023, 350: first, 355: 19,
+        380: 2024, 400: second, 405: 19, 440: None, 475: None,
+    })
+    ctr = render(forms, test_config, schema)
+    assert ctr.xpath('.//ct:Details/ct:Profit/text()', namespaces=NS) == [f'{first}.00', f'{second}.00']
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '0.19'
+
+
+@pytest.mark.parametrize('count', [0, 3])
+@pytest.mark.parametrize('profit_box', [335, 350, 365])
+def test_nil_profit_preserves_associated_companies(forms, test_config, schema, count, profit_box):
+    forms['ct600'].update({155: 0, 165: 0, 315: 0, 326: count, 330: 2023,
+                           profit_box: 0, profit_box + 5: 25, 440: None, 475: None})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('.//ct:AssociatedCompanies/ct:ThisPeriod', namespaces=NS) == str(count)
+    assert ctr.xpath('.//ct:FinancialYearOne/ct:Details/ct:Tax/text()', namespaces=NS) == ['0.00']
+
+
+def test_associated_companies_cannot_be_dropped_without_a_rated_row(forms):
+    forms['ct600'].update({315: 0, 326: 2, 330: 2023, 335: 0, 340: 0, 345: 0})
+    with pytest.raises(BundleCreationError, match='330 requires a rated row'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_same_name_accounts_keep_dates_and_round_separately(forms, test_config, schema):
+    forms['ct600a'] = {
+        5: False,
+        10: [{'name': 'Alex Jones', 'account_id': 'cash', 'amount': 1001},
+             {'name': 'Alex Jones', 'account_id': 'expenses', 'amount': 999}],
+        25: [{'name': 'Alex Jones', 'account_id': 'cash', 'repaid': 250.55, 'date': '2024-08-08'},
+             {'name': 'Alex Jones', 'account_id': 'expenses', 'repaid': 499.80, 'date': '2024-10-08'},
+             {'name': 'Alex Jones', 'account_id': 'cash', 'repaid': 250.25, 'date': '2024-05-08'}],
+    }
+    ctr = render(forms, test_config, schema)
+    section = ctr.find(PAGE + '/ct:ReliefEarlierThan', NS)
+    assert section.xpath('ct:Loan/ct:Date/text()', namespaces=NS) == ['2024-08-08', '2024-10-08']
+    assert section.xpath('ct:Loan/ct:AmountRepaid/text()', namespaces=NS) == ['500.00', '499.00']
+    assert section.findtext('ct:TotalAmountRepaid', namespaces=NS) == '999.00'
+    assert section.findtext('ct:ReliefDue', namespaces=NS) == '337.16'
+    forms['ct600a'][50] = [{'name': 'Alex Jones', 'account_id': 'cash', 'repaid': 500.21,
+                            'date': '2025-01-20', 'period_end': '2025-03-31'}]
+    with pytest.raises(BundleCreationError, match='exceeds'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize(('first', 'second', 'payment'), [
+    (None, None, None), ('one', None, 'one'), (None, 'two', 'two'),
+    ('one', 'one', 'one'), ('one', 'two', None), ('one', 'two', 'unknown'),
+])
+def test_ambiguous_or_unmatched_accounts_are_rejected(forms, first, second, payment):
+    loans = forms['ct600a'][10] = []
+    for account in (first, second):
+        loan = {'name': 'Alex Jones', 'amount': 1000}
+        if account is not None:
+            loan['account_id'] = account
+        loans.append(loan)
+    row = forms['ct600a'][25][0]
+    row['repaid'] = 500
+    if payment is not None:
+        row['account_id'] = payment
+    with pytest.raises(BundleCreationError, match='account_id'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_both_relief_tables_debit_the_unrounded_balance(forms):
+    forms['ct600a'][25][0]['repaid'] = 1000.75
+    late = {'name': 'Alex Jones', 'repaid': 1000.75,
+            'date': '2025-01-01', 'period_end': '2025-03-31'}
+    forms['ct600a'][50] = [late]
+    with pytest.raises(BundleCreationError, match='A50.*exceeds'):
+        prepare_ct600a(forms, today=AS_OF)
+    forms['ct600a'][10][0]['amount'] = 2000.75
+    late['repaid'] = 1000.01
+    with pytest.raises(BundleCreationError, match='A50.*exceeds'):
+        prepare_ct600a(forms, today=AS_OF)
+    late['repaid'] = 1000
+    page, totals = prepare_ct600a(forms, today=AS_OF)
+    assert page['LoansInformation']['TotalLoans'] == '2000.00'
+    assert totals[480] == '0.00'
+
+
+@pytest.mark.parametrize(('values', 'box'), [
+    ({495: 100, 525: 1900}, 525),
+    ({515: 2000, 525: 1}, 525),
+    ({471: 50, 528: 1900}, 528),
+    ({527: 80, 528: 1900}, 528),
+    ({528: 1901}, 528),
+    ({515: 2000, 520: 200}, 520),
+])
+def test_ordinary_ct600_rejects_stale_assessment(forms, values, box):
+    del forms['ct600a']
+    forms['ct600'].update(values)
+    with pytest.raises(BundleCreationError, match=f'box {box}'):
+        InputBundle(b'', b'', forms, {}, {}).get_return(today=AS_OF)
+
+
+def test_ordinary_ct600_derives_missing_assessment_without_loan_boxes(forms, test_config, schema):
+    del forms['ct600a']
+    forms['ct600'].update({495: 100, 515: 300, 471: 50, 472: 10, 527: 25})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == '2000.00'
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '1700.00'
+    assert ctr.findtext(CALC + 'ct:TaxPayableIncludingRestitutionTax', namespaces=NS) == '1765.00'
+    assert ctr.find(CALC + 'ct:LoansToParticipators', NS) is None
+    assert ctr.find(CALC + 'ct:CT600AreliefDue', NS) is None
