@@ -21,9 +21,12 @@ def _date(value, box):
     if type(value) is date:
         return value
     try:
-        return date(*strptime(str(value), '%Y-%m-%d')[:3])
+        parsed = date(*strptime(str(value), '%Y-%m-%d')[:3])
     except ValueError:
         raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)') from None
+    if parsed.isoformat() != value:
+        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)')
+    return parsed
 
 
 def _nine_months_after(end):
@@ -230,8 +233,30 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     return section, total, due, high_range
 
 
-def _associated_companies(main):
-    """Validate the two mutually exclusive ways of reporting counts, including zero."""
+def _return_period(main, today):
+    """Validate the return header even when there are no financial-year rows."""
+    company = main.get(4)
+    if type(company) is not int or not 0 <= company <= 11:
+        raise BundleCreationError('CT600 box 4 must be a company type from 0 to 11')
+    start = _date(main.get(30), 'CT600 box 30')
+    end = _date(main.get(35), 'CT600 box 35')
+    if not _within_year(start, end):
+        raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
+    if start < date(2015, 4, 1) or start >= today:
+        raise BundleCreationError('CT600 box 30 must be on or after 1 April 2015 and before today')
+    if end > today and company != 3:
+        raise BundleCreationError('CT600 box 35 cannot be in the future except for company type 3')
+    return start, end
+
+
+def _associated_companies(main, start, end):
+    """Check CT600 boxes 326–329 and the historical quarterly-payer count."""
+    for box in (329, 630, 631):
+        if main.get(box) is not None and not isinstance(main[box], bool):
+            raise BundleCreationError(f'CT600 box {box} must be true or false')
+    if main.get(630) and main.get(631):
+        raise BundleCreationError('CT600 boxes 630 and 631 cannot both be ticked')
+    quarterly = main.get(630) or main.get(631)
     for box in (326, 327, 328):
         count = main.get(box)
         if count is not None and (type(count) is not int or count < 0):
@@ -243,8 +268,30 @@ def _associated_companies(main):
         raise BundleCreationError('CT600 box 326 cannot be combined with boxes 327 or 328')
     if first != second:
         raise BundleCreationError('CT600 boxes 327 and 328 must be supplied together')
-    if main.get(329) is not None and not isinstance(main[329], bool):
-        raise BundleCreationError('CT600 box 329 must be true or false')
+
+    change = date(2023, 4, 1)
+    if end < change:
+        if period or first or main.get(329):
+            raise BundleCreationError('CT600 boxes 326–329 require a period ending on or after 1 April 2023')
+        if quarterly:
+            count = main.get(625)
+            if type(count) is not int or not 1 <= count <= 9999999999:
+                raise BundleCreationError('Quarterly payers must include the company in CT600 box 625')
+        elif main.get(625) is not None:
+            raise BundleCreationError('CT600 box 625 is only for quarterly instalment payers')
+        return False
+
+    if main.get(625) is not None:
+        raise BundleCreationError('CT600 box 625 must be blank for periods ending from 1 April 2023')
+    if quarterly and not period:
+        raise BundleCreationError('Quarterly instalment payers must use CT600 box 326, not 327 and 328')
+    # The limits changed on 1 April 2023. A change of count alone does not
+    # justify separate figures where the limits stayed the same (CTM03956).
+    if first and (start >= change or main[327] == main[328]):
+        raise BundleCreationError(
+            'CT600 boxes 327 and 328 require different counts across a change in limits '
+            'on 1 April 2023; otherwise use box 326'
+        )
     if main.get(329):
         if not (period or first):
             raise BundleCreationError('CT600 box 329 requires box 326 or both boxes 327 and 328')
@@ -255,27 +302,25 @@ def _associated_companies(main):
 
 def _corporation_rates(main, year):
     """Applicable percentages for a financial year (HMRC F034 and F041)."""
-    company = main.get(4)
-    if type(company) is not int or not 0 <= company <= 11:
-        raise BundleCreationError('CT600 box 4 must be a company type from 0 to 11')
+    company = main[4]
     if company == 1:
         return {20}  # Unit trusts and open-ended investment companies.
+    # The 19% rate before April 2023 was the main rate, not the small
+    # profits rate. Only the post-change share is eligible for relief.
+    if year >= 2023 and main.get(435):
+        return {25}
 
     rates = {20 if year < 2017 else 19 if year < 2023 else 25}
     if year >= 2023 and main.get(329):
         rates.add(19)
     if company in (0, 5):
         rates.add(20)  # Equivalent lower rate.
-        if any(main.get(box) is not None for box in (320, 505, 585, 590)):
-            rates.add(30)
-            if main.get(329):
-                rates.add(19)
     return rates
 
 
-def _financial_year_taxes(main):
+def _financial_year_taxes(main, start, end):
     """Check whole-pound FY shares before combining each year's rated rows."""
-    associated = _associated_companies(main)
+    associated = _associated_companies(main, start, end)
     if not main.get(330):
         if main.get(315) or associated or main.get(380) or main.get(435) or any(
             main.get(b) or main.get(b + 10) for rows in FY_PROFITS.values() for b in rows
@@ -283,19 +328,11 @@ def _financial_year_taxes(main):
             raise BundleCreationError('CT600 box 330 and a rated first-year row are required')
         return {}
 
-    start = _date(main.get(30), 'CT600 box 30')
-    end = _date(main.get(35), 'CT600 box 35')
-    if not _within_year(start, end):
-        raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
-    if start < date(2015, 4, 1):
-        raise BundleCreationError('CT600 box 30 must be on or after 1 April 2015')
-    if associated and end < date(2023, 4, 1):
-        raise BundleCreationError('CT600 boxes 326–329 require a period ending on or after 1 April 2023')
     if main.get(435):
         if end >= date(2023, 4, 1) and not main.get(329):
             raise BundleCreationError('CT600 marginal relief in box 435 requires box 329')
-        if end < date(2023, 4, 1) and not main.get(135):
-            raise BundleCreationError('CT600 box 435 requires box 135 for periods ending before April 2023')
+        if end < date(2023, 4, 1):
+            raise BundleCreationError('CT600 box 435 before April 2023 requires unsupported CT600I')
     first_year = start.year - (start.month < 4)
     boundary = date(first_year + 1, 3, 31)
     split = end > boundary
@@ -328,6 +365,10 @@ def _financial_year_taxes(main):
                 raise BundleCreationError(f'CT600 box {box} is required for box {tax_box}')
             profit = int(_money(raw_profit, f'CT600 box {box}'))
             percentage = _money(rate, f'CT600 box {rate_box}')
+            if percentage == 30:
+                raise BundleCreationError(
+                    f'CT600 box {rate_box}: 30% for FY {expected_year} requires unsupported CT600I'
+                )
             if percentage not in rates:
                 allowed = ', '.join(f'{rate}%' for rate in sorted(rates))
                 raise BundleCreationError(
@@ -352,9 +393,9 @@ def _financial_year_taxes(main):
     return taxes
 
 
-def _main_tax(main, payable=None, start=None):
+def _main_tax(main, start, end, payable=None):
     """Resolve component totals before incorporating A80 into the self-assessment."""
-    totals = _financial_year_taxes(main)
+    totals = _financial_year_taxes(main, start, end)
 
     def amount(box):
         if box in totals:
@@ -373,17 +414,15 @@ def _main_tax(main, payable=None, start=None):
         _check(main, box, value, 'CT600 box ')
         totals[box] = value
 
-    if totals:
-        subtotal(430, tuple(totals))
-    if 430 in totals or main.get(430) is not None or main.get(435) is not None:
-        relief = amount(435)
-        if relief and relief >= amount(430):
-            raise BundleCreationError('CT600 marginal relief in box 435 must be less than box 430')
-        subtotal(440, (430,), (435,))
-    elif main.get(315) is not None and not amount(315):
-        # NetCorporationTaxChargeable is mandatory even without any FY rows.
-        _check(main, 440, 0, 'CT600 box ')
-        totals[440] = Decimal(0)
+    # The sum of an empty schedule is zero. Never use an entered 430 as
+    # the source of gross tax when there are no tax rows (HMRC 9214).
+    subtotal(430, tuple(totals))
+    gross = amount(430)
+    relief = amount(435)
+    if relief and relief >= gross:
+        raise BundleCreationError('CT600 marginal relief in box 435 must be less than box 430')
+    totals[440] = gross - relief
+    _check(main, 440, totals[440], 'CT600 box ')
     subtotal(470, (445, 450, 465))
     levies = (490, 495, 496, 497)
     if main.get(500) is not None or any(main.get(b) for b in levies):
@@ -397,12 +436,7 @@ def _main_tax(main, payable=None, start=None):
     subtotal(545, (530, 540))
     subtotal(560, (550, 555))
 
-    if 440 in totals or main.get(440) is not None:
-        net = amount(440) - amount(470)
-    elif amount(470):
-        raise BundleCreationError('CT600 box 440 is required to apply relief in box 470')
-    else:
-        net = amount(475)
+    net = totals[440] - amount(470)
     if net < 0:
         raise BundleCreationError('CT600 box 470 cannot exceed box 440')
     assessment = {}
@@ -410,10 +444,10 @@ def _main_tax(main, payable=None, start=None):
         if main.get(475) is None and amount(440) > 0:
             raise BundleCreationError('CT600 box 475 is required when box 440 is positive')
         _check(main, 475, net, 'CT600 box ')
-        subtotal(510, (475, 500, 501, 505))
+        subtotal(510, (475, 500, 501))
         charge = amount(510)
     else:
-        charge = net + payable + amount(500) + amount(501) + amount(505)
+        charge = net + payable + amount(500) + amount(501)
         assessment.update({475: net, 480: payable, 510: charge})
 
     balance = charge - amount(515)
@@ -428,8 +462,7 @@ def _main_tax(main, payable=None, start=None):
 
     # Each credit offsets only the assessment left after the previous credit.
     # Derive the payable amounts from the new assessment, not stale user totals.
-    if (any(main.get(b) is not None for b in (565, 580, 895))
-            and (start or _date(main.get(30), 'CT600 box 30')) > date(2020, 3, 31)):
+    if start > date(2020, 3, 31) and any(main.get(b) is not None for b in (565, 580, 895)):
         raise BundleCreationError('CT600 boxes 565, 580 and 895 require a period starting before April 2020')
     remaining = assessed
     for credit, surplus in ((545, 570), (560, 575), (565, 580)):
@@ -441,9 +474,8 @@ def _main_tax(main, payable=None, start=None):
     for box, value in assessment.items():
         _check(main, box, value, 'CT600 box ')
     totals.update(assessment)
-    for box in (555, 585):
-        if amount(box) > assessed:
-            raise BundleCreationError(f'CT600 box {box} cannot exceed box 525')
+    if amount(555) > assessed:
+        raise BundleCreationError('CT600 box 555 cannot exceed box 525')
 
     paid = amount(595)
     outstanding = remaining - paid - sum(totals.get(b, 0) for b in (570, 575, 580))
@@ -470,6 +502,14 @@ def prepare_ct600a(form_values, *, today=None):
     """Return the ordered LoansByCloseCompanies fields and linked CT600 tax boxes."""
     form_values = normalize_form_values(form_values)
     main = form_values['ct600']
+    if today is None:
+        today = datetime.now(timezone.utc).date()
+    start, end = _return_period(main, today)
+    if (main.get(135) or form_values.get('ct600i')
+            or any(main.get(box) is not None for box in (320, 505, 585, 590))):
+        raise BundleCreationError(
+            'CT600I ring-fence trades (boxes 135, 320, 505, 585 and 590) are not supported'
+        )
     if main.get(141) or main.get(527) is not None or form_values.get('ct600k'):
         raise BundleCreationError('CT600K restitution tax (boxes 141 and 527) is not supported')
     if main.get(502) is not None or main.get(987) is not None:
@@ -484,7 +524,7 @@ def prepare_ct600a(form_values, *, today=None):
     if not page or all(value is None for value in page.values()):
         if main.get(95) or main.get(480) is not None or main.get(485):
             raise BundleCreationError('CT600 boxes 95, 480 and 485 require a completed ct600a section')
-        return {}, _main_tax(main)
+        return {}, _main_tax(main, start, end)
     if main.get(95) is not None and main[95] is not True:
         raise BundleCreationError('CT600 box 95 must be true when supplying CT600A')
     for box in page:
@@ -492,10 +532,6 @@ def prepare_ct600a(form_values, *, today=None):
             raise BundleCreationError(f'Unknown CT600A box {box}')
     if not isinstance(page.get(5), bool):
         raise BundleCreationError('CT600A box A5 must be true or false')
-    start = _date(main.get(30), 'CT600 box 30')
-    end = _date(main.get(35), 'CT600 box 35')
-    if not _within_year(start, end):
-        raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
     result = {'BeforeEndPeriod': 'yes' if page[5] else 'no'}
     balances = {}
     loans = []
@@ -514,8 +550,6 @@ def prepare_ct600a(form_values, *, today=None):
         total += whole
         loans.append({'Name': name, 'AmountOfLoan': f'{whole}.00'})
     _check(page, 15, total)
-    if today is None:
-        today = datetime.now(timezone.utc).date()
     rates = _loan_rates(page, total, start, end, today)
     charge, advanced_high = _tax(page, 20, total, rates)
     if charge and rates[1] == Decimal('0.3575') and today < date(2027, 4, 6):
@@ -559,4 +593,4 @@ def prepare_ct600a(form_values, *, today=None):
     payable = max(charge - relief - later_relief, Decimal(0))
     _check(page, 80, payable)
     result['TaxPayable'] = f'{payable:.2f}'
-    return result, _main_tax(main, payable, start)
+    return result, _main_tax(main, start, end, payable)

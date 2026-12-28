@@ -210,7 +210,6 @@ class InputBundle:
                     "CT600F": Box(120, kind="yesno"),
                     "CT600G": Box(125, kind="yesno"),
                     "CT600H": Box(130, kind="yesno"),
-                    "CT600I": Box(135, kind="yesno"),
                     "CT600J": Box(140, kind="yesno"),
                     "CT600L": Box(142, kind="yesno"),
                     "CT600N": Box(144, kind="yesno"),
@@ -268,7 +267,6 @@ class InputBundle:
                     "GroupReliefForCarriedForwardLosses": Box(312, kind="pounds"),
                 },
                 "ChargeableProfits": Box(315, kind="pounds"),
-                "RingFenceProfitsIncluded": Box(320, kind="pounds"),
                 "NorthernIrelandProfitsIncluded": Box(325, kind="pounds"),
                 "CorporationTaxChargeable": {
                     "AssociatedCompanies": {
@@ -314,7 +312,6 @@ class InputBundle:
                 "RPDTpayable": Box(497, kind="money"),
                 "CFCandBankLevyTotal": tax_box(500),
                 "EOGPLpayable": Box(501, kind="money"),
-                "SupplementaryCharge": Box(505, kind="money"),
                 "TaxChargeable": tax_box(510),
                 "IncomeTax": {
                     "DeductedIncomeTax": Box(515, kind="money"),
@@ -335,9 +332,7 @@ class InputBundle:
                 "SurplusResearchAndDevelopmentCreditsOrCreativeCreditPayable": tax_box(570),
                 "LandOrLifeCreditPayable": tax_box(575),
                 "CapitalAllowancesFirstYearCreditPayable": tax_box(580),
-                "RingFenceCorpTaxIncluded": Box(585, kind="money"),
                 "NIcorporationTaxIncluded": Box(586, kind="money"),
-                "RingFenceSupplementaryChargeIncluded": Box(590, kind="money"),
                 "TaxAlreadyPaid": Box(595, kind="money"),
                 "TaxOutstandingOrOverpaid": {
                     "TaxOutstanding": Box(600, kind="money"),

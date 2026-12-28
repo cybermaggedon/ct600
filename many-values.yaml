@@ -81,7 +81,7 @@ ct600:
   130: true
 
   # CT600I - Ring fence trades
-  135: true
+  135:
 
   # CT600J - Tax avoidance schemes
   140:  true
@@ -214,10 +214,13 @@ ct600:
   315: 732000
 
   # Ring fence profits included
-  320: 103951
+  320:
 
   # Northern Ireland profits included
   325: 103951
+
+  # Number of associated companies in this period
+  326: 0
 
   # FY1
   330: 2023
@@ -342,13 +345,13 @@ ct600:
   500: 1241224.14
 
   # Supplementary charge (ring fence trades) payable
-  505: 1241224.14
+  505:
 
   # Tax chargeable
-  510: 2482590.40
+  510: 1241366.26
 
   # Income Tax deducted from gross income included in profits
-  515: 1241224.14
+  515:
 
   # Income Tax repayable to the company
   520:
@@ -401,13 +404,13 @@ ct600:
 
   # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
   # included
-  585: 1241224.14
+  585:
 
   # NI Corporation Tax included
   586: 1241224.14
 
-  # Tax already paid (and not already repaid)
-  590: 1241224.14
+  # Ring fence supplementary charge included
+  590:
 
   # Tax already paid (and not already repaid)
   595: 1241224.14
@@ -437,11 +440,11 @@ ct600:
   620: 1241224.14
 
   # Number of 51% group companies
-  625: 12412
+  625:
 
   # should have made (whether it has or not) instalment payments as a large
   # company under the Corporation Tax (instalment Payments) Regulations 1998
-  630: true
+  630:
 
   # Should have made (whether it has or not) instalment payments as a very
   # large company under the Corporation Tax (instalment Payments) Regulations

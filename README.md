@@ -142,21 +142,44 @@ ct600a:
   with no profits. Leave box 535 blank, even if the amount is zero.
 * For the small profits rate from April 2023 or marginal relief, tick 329
   if eligible and give the number of associated companies in 326 (including
-  zero), or use **both** 327 and 328 instead. Never use both methods.
-  Marginal relief (435) must be less than gross tax (430).
+  zero). Only use 327 and 328 instead if the period crosses 1 April 2023
+  and the two counts differ. [A change in counts alone does not split the
+  limits](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03956).
+* [Quarterly instalment payers](https://www.gov.uk/guidance/the-company-tax-return-guide#indicators-and-information)
+  tick 630 or 631, not both. Use 326, not the split counts, for periods
+  ending from 1 April 2023. For earlier periods use 625, including the
+  company itself.
+* [Marginal relief](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03905)
+  reduces tax calculated at the 25% main rate, not the 19% small profits
+  rate. For periods crossing April 2023 the earlier share still uses its
+  own main rate. Box 435 must be less than gross tax (430). Without any
+  financial-year rows, gross tax is zero.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
   480 (including zero), and ticks 485 only for A70. Both ordinary CT600
   and CT600A returns reconcile the tax charge in 510 with 525 (less
   Income Tax deducted, minimum zero) and 528 (plus 526). Review Income
   Tax refunds, payable credits and repayment requests after changing a
-  loan. Conflicting figures stop generation, as do unsupported CT600K
-  restitution tax (141 and 527), Electricity Generator Levy (502 and 987)
-  and AVEC/VGEC (541) entries.
+  loan. Conflicting figures stop generation, as do unsupported CT600I
+  ring-fence trades (135, 320, 505, 585 and 590), CT600K restitution tax
+  (141 and 527), Electricity Generator Levy (502 and 987) and AVEC/VGEC
+  (541) entries.
 * Quoted and unquoted decimal box keys, including `+515`, mean the same
   thing. Duplicate keys are rejected in both YAML and JSON.
 
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.
+
+To run the offline return contract tests against an [HMRC CT600 V3 RIM
+archive](https://www.gov.uk/government/publications/corporation-tax-technical-specifications-ct600-rim-artefacts),
+download the ZIP and run:
+
+```sh
+CT600_RIM_ZIP=/path/to/HMRC-CT-2014-v1-994.zip python -m pytest tests/contract/test_ct600_returns.py
+```
+
+Without the ZIP these tests use the bundled XSD only. The ZIP also runs
+HMRC's business rules against the generated GovTalk message. Neither mode
+contacts HMRC.
 
 ## Configuration
 

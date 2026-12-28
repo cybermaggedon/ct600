@@ -72,7 +72,7 @@ ct600:
   # CT600H - Cross-border royalties
   130: 
 
-  # CT600I - Ring fence trades
+  # CT600I - Ring fence trades (unsupported; leave blank)
   135: 
 
   # CT600J - Tax avoidance schemes
@@ -205,7 +205,7 @@ ct600:
   # Profits chargeable to Corporation Tax
   315: 748.0
 
-  # Ring fence profits included
+  # Ring fence profits (unsupported; leave blank)
   320: 
 
   # Northern Ireland profits included
@@ -333,7 +333,7 @@ ct600:
   # CFC tax and bank Levy payable
   500: 
 
-  # Supplementary charge (ring fence trades) payable
+  # Ring fence supplementary charge (unsupported; leave blank)
   505: 
 
   # Tax chargeable
@@ -391,12 +391,14 @@ ct600:
   # Capital allowances first-year tax credit payable
   580: 
 
-  # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
-  # included
+  # Ring fence Corporation Tax (unsupported; leave blank)
   585: 
 
   # NI Corporation Tax included
   586: 
+
+  # Ring fence supplementary charge included (unsupported; leave blank)
+  590:
 
   # Tax already paid (and not already repaid)
   595: 
