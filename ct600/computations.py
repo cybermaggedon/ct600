@@ -512,7 +512,7 @@ class Computations:
             Definition(245, "Management expenses"),
             Definition(250, "UK property business losses for this or previous accounting period"),
             Definition(255, "Capital allowances for the purpose of management of the business"),
-            Definition(260, "Non-trade deficits for this accounting period from loan relationships and derivative contracts (financial instruments)"),
+            Definition(260, "Non-trade deficits used this period, up to the amount arising in box 795"),
             Definition(263, "Carried forward non-trade deficits from loan relationships and derivative contracts (financial instruments)"),
             Definition(265, "Non-trading losses on intangible fixed assets"),
             Definition(275, "Trading losses of this or a later accounting period"),
@@ -560,7 +560,7 @@ class Computations:
             Definition(430, "Corporation Tax").set(
                 self.corporation_tax_chargeable()
             ),
-            Definition(435, "Marginal relief").set(self.marginal_relief()),
+            Definition(435, "Marginal relief due when box 329 is ticked").set(self.marginal_relief()),
             Definition(440, "Corporation Tax chargeable").set(
                 self.corporation_tax_chargeable_payable()
             ),
@@ -650,7 +650,7 @@ class Computations:
             Definition(690, "Annual investment allowance").set(
                 self.investment_allowance()
             ),
-            Definition(691, "Machinery/plant super-deduction — Capital allowances"),
+            Definition(691, "Machinery/plant super-deduction — capital allowances on pre-April 2023 expenditure"),
             Definition(692, "Machinery/plant super-deduction — Balancing charges"),
             Definition(693, "Machinery and plant — special rate allowance — Capital allowances"),
             Definition(694, "Machinery and plant — special rate allowance — Balancing charges"),
@@ -681,7 +681,7 @@ class Computations:
             Definition(740, "Business premises renovation - Capital allowances"),
             Definition(745, "Business premises renovation - Balancing charges"),
 
-            Definition(741, "Machinery and plant — super-deduction - Capital allowances"),
+            Definition(741, "Machinery and plant — super-deduction on pre-April 2023 expenditure"),
             Definition(742, "Machinery and plant — super-deduction - Balancing charges"),
             Definition(743, "Machinery and plant — special rate allowance - Capital allowances"),
             Definition(744, "Machinery and plant — special rate allowance - Balancing charges"),
@@ -703,7 +703,7 @@ class Computations:
             Definition(765, "Designated environmentally friendly machinery and plant"),
             Definition(770, "Machinery and plant on long-life assets and integral features"),
             Definition(771, "Structures and buildings"),
-            Definition(772, "Machinery and plant — super-deduction"),
+            Definition(772, "Machinery and plant — qualifying super-deduction expenditure before 1 April 2023"),
             Definition(773, "Machinery and plant — special rate allowance"),
             Definition(775, "Other machinery and plant"),
 

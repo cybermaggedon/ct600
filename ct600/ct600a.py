@@ -47,6 +47,9 @@ _ALLOWANCES_FROM = (
 _ALLOWANCES_UNTIL = (
     (date(2017, 4, 1), (715, 720, 740, 745)),
     (date(2020, 4, 1), (765,)),
+    # New super-deduction claims ended; disposals can still give rise
+    # to balancing charges in 692 and 742.
+    (date(2023, 4, 1), (691, 741, 772)),
     (date(2024, 4, 1), (721, 722, 746, 747)),
     (date(2025, 4, 1), (714, 723, 724, 727, 738, 748, 749, 752)),
     (date(2026, 4, 1), (713, 726, 737, 751)),
@@ -409,6 +412,10 @@ def _profit_totals(main):
             available -= claim
     subtotal(235, (165, *non_trading), (225, 230))
 
+    # Box 263 is carried forward. Only 260 draws on this period's deficit.
+    if pounds(260) > pounds(795):
+        raise BundleCreationError('CT600 box 260 cannot exceed the current-period deficit in box 795')
+
     carry_back = main.get(280)
     if carry_back is not None and not isinstance(carry_back, bool):
         raise BundleCreationError('CT600 box 280 must be true or false')
@@ -426,7 +433,7 @@ def _profit_totals(main):
 
 
 def _profit_limits(main, year, days, fy_days, profits):
-    """Eligibility and maximum relief for this financial year's share.
+    """Eligibility and relief due for this financial year's share.
 
     Follow HMRC's MarginalRateComputation. Use unrounded day fractions
     for the limits and augmented profits, not the rounded FY rows.
@@ -489,20 +496,18 @@ def _financial_year_taxes(main, start, end, profits):
     # HMRC rule 9198 rounds the first share half up. Assign the remainder
     # to the second year rather than independently rounding both shares.
     first_share = (profits * first_days + days // 2) // days
-    taxes = {}
-    maximum_relief = 0
+    # FA 2012 s102(5) excludes the policyholders' share from both N and A.
+    # It remains in box 315 and is taxed at its own rate. Read both years'
+    # shares before testing the limits for either year.
+    relief_profits = profits
+    years = []
     for year, rows in FY_PROFITS.items():
         expected = first_share if year == 330 else profits - first_share
         applicable = year == 330 or split
         expected_year = first_year if year == 330 else first_year + 1
-        small = False
         count = first_days if year == 330 else days - first_days
-        if applicable and expected_year >= 2023 and main.get(329):
-            small, relief = _profit_limits(main, expected_year, days, count, profits)
-            maximum_relief += relief
-        rates = _corporation_rates(main[4], expected_year, small)
         year_profit = 0
-        has_rows = False
+        details = []
         for box in rows:
             rate_box, tax_box = box + 5, box + 10
             raw_profit = main.get(box)
@@ -522,28 +527,43 @@ def _financial_year_taxes(main, start, end, profits):
                 raise BundleCreationError(
                     f'CT600 box {rate_box}: 30% for FY {expected_year} requires unsupported CT600I'
                 )
-            if percentage not in rates:
-                allowed = ', '.join(f'{rate}%' for rate in sorted(rates))
-                raise BundleCreationError(
-                    f'CT600 box {rate_box}: {percentage}% is not applicable for FY {expected_year} '
-                    f'and company type {main[4]}; expected {allowed}'
-                )
-            tax = _at_rate(profit, percentage / 100)
-            _check(main, tax_box, tax, 'CT600 box ')
-            taxes[tax_box] = tax
-            has_rows = True
+            if main[4] == 5 and percentage == 20:
+                relief_profits -= profit
             year_profit += profit
+            details.append((box, profit, percentage))
         if year_profit != expected:
             raise BundleCreationError(
                 f'CT600 box {year}: expected £{expected} of box 315 for {count}/{days} days, '
                 f'got £{year_profit}'
             )
-        if not has_rows and ((profits and split) or (year == 330 and associated)):
+        if details:
+            years.append((expected_year, count, details))
+        elif (profits and split) or (year == 330 and associated):
             raise BundleCreationError(f'CT600 box {year} requires a rated row even for zero profit')
-    if taxes and not any(box + 10 in taxes for box in FY_PROFITS[330]):
+    if years and years[0][0] != first_year:
         raise BundleCreationError('CT600 financial year two requires financial year one')
+
+    taxes = {}
+    relief_due = 0
+    for year, count, details in years:
+        small = False
+        if year >= 2023 and main.get(329):
+            small, relief = _profit_limits(main, year, days, count, relief_profits)
+            relief_due += relief
+        rates = _corporation_rates(main[4], year, small)
+        for box, profit, percentage in details:
+            rate_box, tax_box = box + 5, box + 10
+            if percentage not in rates:
+                allowed = ', '.join(f'{rate}%' for rate in sorted(rates))
+                raise BundleCreationError(
+                    f'CT600 box {rate_box}: {percentage}% is not applicable for FY {year} '
+                    f'and company type {main[4]}; expected {allowed}'
+                )
+            tax = _at_rate(profit, percentage / 100)
+            _check(main, tax_box, tax, 'CT600 box ')
+            taxes[tax_box] = tax
     # Add the unrounded FY shares before rounding half up to the penny.
-    return taxes, int(maximum_relief * 100 + Fraction(1, 2))
+    return taxes, int(relief_due * 100 + Fraction(1, 2))
 
 
 def _main_tax(main, start, end, payable=None):
@@ -576,9 +596,9 @@ def _main_tax(main, start, end, payable=None):
     relief = amount(435)
     if relief and relief >= gross:
         raise BundleCreationError('CT600 marginal relief in box 435 must be less than box 430')
-    if relief * 100 > relief_pence:
+    if relief * 100 != relief_pence:
         raise BundleCreationError(
-            f'CT600 box 435 exceeds the maximum marginal relief of £{relief_pence * _PENNY:.2f}'
+            f'CT600 box 435 must equal the marginal relief due of £{relief_pence * _PENNY:.2f}'
         )
     totals[440] = gross - relief
     _check(main, 440, totals[440], 'CT600 box ')

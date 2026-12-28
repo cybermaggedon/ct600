@@ -136,6 +136,8 @@ ct600a:
   from their income and deduction entries, and rejects conflicting
   figures. Box 295 is the sum of the itemised deductions, not an extra
   deduction. Boxes 225 and 230 share the available non-trading income.
+  Box 260 can use some or all of this period's deficit in 795. Use
+  263 for deficits carried forward from earlier periods.
   A trading loss in 275 cannot exceed the loss in 780 unless 280 is
   ticked for a carry-back from a later period.
 * A positive box 315 requires a financial-year breakdown. Enter
@@ -158,19 +160,24 @@ ct600a:
   company itself.
 * [Marginal relief](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03905)
   reduces tax calculated at the 25% main rate, not the 19% small profits
-  rate. The generator checks each financial year's eligibility separately
-  using taxable profits plus exempt distributions (620). One share may
-  qualify for 19% and another for marginal relief. Box 435 is the combined
-  relief, rounded once to the penny.
+  rate. With 329 ticked, the generator checks each financial year's
+  eligibility using taxable profits plus exempt distributions (620).
+  One share may qualify for 19% and another for marginal relief. Enter
+  the full relief due in box 435, rounded once to the penny after adding
+  both years' relief. Leave it blank if no relief is due.
   The annual £50,000 and £250,000 limits are reduced for associated
   companies and short periods. Without financial-year rows, gross tax
-  is zero. The [insurance policyholder rate](https://www.gov.uk/hmrc-internal-manuals/life-assurance/lam06010)
-  of 20% is not an alternative rate for ordinary trading profits.
+  is zero. For insurance companies (type 5), report the policyholders'
+  share separately at 20%. It remains taxable but is [excluded from both
+  profit measures for relief](https://www.legislation.gov.uk/ukpga/2012/14/section/102).
 * Leave Northern Ireland fields blank. The generator uses [HMRC's live
   v1.994 allowance rules](https://www.gov.uk/government/publications/corporation-tax-technical-specifications-ct600-rim-artefacts).
   It checks the period end (35) against each allowance's opening date
   and the period start (30) against its closing date. Leave unavailable
   fields blank rather than entering zero.
+  The [super-deduction](https://www.gov.uk/guidance/check-if-you-can-claim-super-deduction-or-special-rate-first-year-allowances)
+  in 691, 741 and 772 applies only to expenditure incurred before
+  1 April 2023. Later balancing charges still go in 692 and 742.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
   480 (including zero), and ticks 485 only for A70. Both ordinary CT600
   and CT600A returns reconcile the tax charge in 510 with 525 (less

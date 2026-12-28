@@ -95,6 +95,21 @@ def _validate(doc, validators):
     pytest.param(0, {
         30: '2025-04-01', 35: '2026-03-31', 713: 10, 726: 20, 737: 30, 751: 40,
     }, False, '0.00', id='ev-allowances-not-balancing-charges'),
+    pytest.param(100000, {4: 5, 326: 0, 329: True, 340: 20}, False, '20000.00',
+                 id='policyholders-only'),
+    pytest.param(180000, {
+        4: 5, 326: 0, 329: True, 335: 80000, 350: 100000, 355: 20, 435: 1800, 620: 20000,
+    }, False, '38200.00', id='insurance-marginal-relief'),
+    pytest.param(365000, {
+        4: 5, 30: '2024-10-01', 35: '2025-09-30', 326: 0, 329: True,
+        330: 2024, 335: 132137, 340: 20, 350: 49863, 355: 25,
+        380: 2025, 385: 50137, 390: 25, 400: 132863, 405: 20, 435: 2250,
+    }, False, '75750.00', id='two-year-insurance-relief'),
+    pytest.param(10000, {
+        326: 0, 329: True, 340: 19, 155: 11000, 165: 11000, 235: 11000, 260: 1000, 795: 1000,
+    }, False, '1900.00', id='current-deficit-set-off'),
+    pytest.param(0, {692: 50, 742: 25, 693: 100, 743: 75, 773: 350}, False, '0.00',
+                 id='disposals-after-super-deduction-expiry'),
 ])
 def test_return_rules(profit, boxes, loan, tax, test_config, validators):
     main = {

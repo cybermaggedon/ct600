@@ -524,7 +524,7 @@ ct600:
   690: 591.0
 
   # Machinery/plant super-deduction — Capital allowances
-  691: 91231244
+  691:
 
   # Machinery/plant super-deduction — Balancing charges
   692: 91231244
@@ -599,7 +599,7 @@ ct600:
   745:
 
   # Machinery and plant — super-deduction - Capital allowances
-  741: 91231244
+  741:
 
   # Machinery and plant — super-deduction - Balancing charges
   742: 91231244
@@ -653,7 +653,7 @@ ct600:
   771: 91231244
 
   # Machinery and plant — super-deduction
-  772: 91231244
+  772:
 
   # Machinery and plant — special rate allowance
   773: 91231244
