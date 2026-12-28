@@ -1,7 +1,7 @@
 """CT600A supplementary page and its effect on the main return."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -478,7 +478,7 @@ def test_component_totals_flow_through_to_reconciliation(forms, test_config, sch
 ])
 def test_stale_subtotals_fail_before_assessment(forms, component, subtotal):
     if component in (345, 430):
-        forms['ct600'].update({155: 400, 165: 400, 315: 400, 330: 2023, 335: 400, 340: 25})
+        forms['ct600'].update({155: 400, 165: 400, 315: 400, 329: False, 330: 2023, 335: 400, 340: 25})
     forms['ct600'].update({component: 100, subtotal: 0})
     with pytest.raises(BundleCreationError, match=f'box {subtotal} must equal 100.00'):
         prepare_ct600a(forms, today=AS_OF)
@@ -694,7 +694,7 @@ def test_required_zero_share_in_second_rate_row(forms, test_config, schema, end,
 @pytest.mark.parametrize('profit_box', [335, 350, 365])
 def test_nil_profit_preserves_associated_companies(forms, test_config, schema, count, profit_box):
     forms['ct600'].update({155: 0, 165: 0, 315: 0, 326: count, 330: 2023, 335: None, 340: None,
-                           profit_box: 0, profit_box + 5: 25, 440: None, 475: None})
+                           profit_box: 0, profit_box + 5: 19, 440: None, 475: None})
     ctr = render(forms, test_config, schema)
     assert ctr.findtext('.//ct:AssociatedCompanies/ct:ThisPeriod', namespaces=NS) == str(count)
     assert ctr.xpath('.//ct:FinancialYearOne/ct:Details/ct:Tax/text()', namespaces=NS) == ['0.00']
@@ -858,6 +858,17 @@ def test_applicable_company_rates(forms, year, company, rate, small):
     assert totals[525] == f'{rate * 100}.00'
 
 
+@pytest.mark.parametrize('with_loan', [False, True])
+@pytest.mark.parametrize(('profit', 'small'), [(10000, True), (2000000, False)])
+def test_ordinary_company_cannot_use_policyholder_rate(forms, test_config, schema, with_loan, profit, small):
+    set_profit(forms, profit)
+    if not with_loan:
+        del forms['ct600a']
+    forms['ct600'].update({4: 0, 329: small, 340: 20, 440: profit // 5, 475: profit // 5})
+    with pytest.raises(BundleCreationError, match='340.*20%.*company type 0'):
+        render(forms, test_config, schema)
+
+
 @pytest.mark.parametrize(('company', 'rate'), [
     (0, 0.19), (0, 19), (0, 30), (1, 25), (2, 19), (6, 20), (11, 19),
 ])
@@ -904,8 +915,9 @@ def test_paired_counts_preserve_zero_in_first_year(forms, test_config, schema):
     assert counts.findtext('ct:SecondYear', namespaces=NS) == '1'
 
 
-@pytest.mark.parametrize('relief', [2500, 2500.01])
+@pytest.mark.parametrize('relief', [25000, 25000.01])
 def test_marginal_relief_must_be_less_than_gross_tax(forms, relief):
+    set_profit(forms, 100000)
     forms['ct600'].update({340: 25, 435: relief, 440: 0, 475: 0})
     with pytest.raises(BundleCreationError, match='435 must be less than box 430'):
         prepare_ct600a(forms, today=AS_OF)
@@ -1138,9 +1150,10 @@ def test_marginal_relief_uses_augmented_profits_and_associates(forms, profit, as
                                                             distributions, maximum):
     set_profit(forms, profit)
     main = forms['ct600']
-    main.update({340: 25, 435: maximum, 326: associates, 620: distributions})
+    rate = 19 if profit == 50000 else 25
+    main.update({340: rate, 435: maximum, 326: associates, 620: distributions})
     _, totals = prepare_ct600a(forms, today=AS_OF)
-    assert totals[440] == f'{profit / 4 - maximum:.2f}'
+    assert totals[440] == f'{profit * rate / 100 - maximum:.2f}'
     main[435] = maximum + 0.01
     with pytest.raises(BundleCreationError, match='435.*maximum'):
         prepare_ct600a(forms, today=AS_OF)
@@ -1251,3 +1264,170 @@ def test_omitted_profit_subtotals_cannot_hide_income(forms, test_config, schema)
                         ('ProfitsBeforeDonationsAndGroupRelief', 10500), ('ChargeableProfits', 10000)]:
         assert ctr.findtext('.//ct:' + name, namespaces=NS) == f'{value}.00'
     assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '1900.00'
+
+
+@pytest.mark.parametrize('loan', [False, True])
+def test_unsupported_deduction_cannot_wipe_out_tax(nil_forms, test_config, schema, loan):
+    if not loan:
+        del nil_forms['ct600a']
+    main = nil_forms['ct600']
+    main.update({145: 365000, 155: 365000, 165: 365000, 235: 365000, 295: 365000})
+    with pytest.raises(BundleCreationError, match='295 must equal 0'):
+        render(nil_forms, test_config, schema)
+    main.update({295: 0, 300: 365000, 315: 365000, 330: 2023, 335: 365000, 340: 25, 475: 91250})
+    ctr = render(nil_forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == (
+        '91925.00' if loan else '91250.00'
+    )
+
+
+@pytest.mark.parametrize('box', [165, 220, 235, 295, 300, 315])
+def test_subtotal_without_components_cannot_create_income_or_deductions(nil_forms, box):
+    nil_forms['ct600'][box] = 1
+    with pytest.raises(BundleCreationError, match=f'box {box} must equal 0'):
+        prepare_ct600a(nil_forms, today=AS_OF)
+
+
+@pytest.mark.parametrize('box', [225, 230])
+def test_carried_losses_cannot_consume_trading_profits(forms, box):
+    forms['ct600'].update({box: 10000, 315: 0, 335: 0, 440: 0, 475: 0})
+    with pytest.raises(BundleCreationError, match=f'box {box}.*non-trading'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_loss_claims_share_net_non_trading_profits(forms, test_config, schema):
+    main = forms['ct600']
+    main.update({170: 100, 190: 400, 210: 700, 215: 200, 225: 600, 230: 400})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('.//ct:ProfitsBeforeOtherDeductions', namespaces=NS) == '10000.00'
+    # Keep taxable profits at £10,000 even if an unsupported £1 is used.
+    main.update({155: 10001, 165: 10001, 230: 401})
+    with pytest.raises(BundleCreationError, match='box 230.*£400'):
+        render(forms, test_config, schema)
+    main.update({225: 1001, 230: 0})
+    with pytest.raises(BundleCreationError, match='box 225.*£1000'):
+        render(forms, test_config, schema)
+
+
+@pytest.mark.parametrize(('fields', 'message'), [
+    ({275: 100}, '275.*780'),
+    ({275: 100, 780: 99, 280: False}, '275.*780'),
+    ({280: True}, '280.*275'),
+    ({275: 100, 280: 'false'}, '280 must be true or false'),
+])
+def test_trading_loss_needs_an_arising_loss_or_genuine_carry_back(forms, fields, message):
+    gross = 10000 + fields.get(275, 0)
+    forms['ct600'].update({155: gross, 165: gross})
+    forms['ct600'].update(fields)
+    with pytest.raises(BundleCreationError, match=message):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize('carry_back', [False, True])
+def test_trading_loss_at_limit_or_carried_back(forms, test_config, schema, carry_back):
+    forms['ct600'].update({155: 11000, 165: 11000, 275: 1000, 280: carry_back,
+                           780: 200 if carry_back else 1000})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('.//ct:TradingLossesCarriedBack', namespaces=NS) == ('yes' if carry_back else None)
+    assert ctr.findtext('.//ct:DeductionsAndReliefs/ct:Total', namespaces=NS) == '1000.00'
+    assert ctr.findtext('.//ct:ChargeableProfits', namespaces=NS) == '10000.00'
+
+
+@pytest.fixture
+def mixed_years(forms):
+    main = forms['ct600']
+    set_profit(forms, 33400)
+    # 122 days in each FY. Annualised augmented profits are £50,100 in
+    # the 366-day FY and under £50,000 in the 365-day FY.
+    main.update({30: '2023-12-01', 35: '2024-07-31', 335: 16700, 340: 25,
+                 380: 2024, 385: 16700, 390: 19, 435: 999.50, 475: 6348.50})
+    return forms
+
+
+@pytest.mark.parametrize('loan', [False, True])
+def test_marginal_relief_in_only_one_of_two_financial_years(mixed_years, test_config, schema, loan):
+    if not loan:
+        del mixed_years['ct600a']
+    ctr = render(mixed_years, test_config, schema)
+    assert ctr.xpath('.//ct:Details/ct:Tax/text()', namespaces=NS) == ['4175.00', '3173.00']
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '6348.50'
+
+
+def test_relief_does_not_force_other_year_to_main_rate(mixed_years, test_config, schema):
+    main = mixed_years['ct600']
+    main.update({390: 25, 475: 7350.50})
+    with pytest.raises(BundleCreationError, match='390.*19%'):
+        render(mixed_years, test_config, schema)
+    main.update({340: 19, 390: 19, 475: None})
+    with pytest.raises(BundleCreationError, match='340.*25%'):
+        render(mixed_years, test_config, schema)
+
+
+@pytest.mark.parametrize('box', [5, 6, 7, 8, 325, 586])
+def test_northern_ireland_fields_unavailable(forms, box):
+    forms['ct600'][box] = True if box < 10 else 0
+    with pytest.raises(BundleCreationError, match=f'box {box}.*Northern Ireland'):
+        InputBundle(b'', b'', forms, {}, {}).get_return(today=AS_OF)
+
+
+def test_ni_activity_cannot_be_enabled_by_claiming_sme_status(forms):
+    forms['ct600'].update({5: True, 6: True})
+    with pytest.raises(BundleCreationError, match='Northern Ireland'):
+        InputBundle(b'', b'', forms, {}, {}).get_return(today=AS_OF)
+
+
+@pytest.mark.parametrize(('opening', 'boxes'), [
+    (date(2016, 11, 23), (713, 714, 737, 738)),
+    (date(2018, 10, 29), (711, 736, 771)),
+    (date(2021, 4, 1), (691, 692, 693, 694, 726, 727, 741, 742, 743, 744, 751, 752, 772, 773)),
+])
+def test_capital_allowance_opening_dates_use_the_period_end(nil_forms, test_config, schema, opening, boxes):
+    del nil_forms['ct600a']
+    main = nil_forms['ct600']
+    main.update({30: opening - timedelta(days=31), 35: opening - timedelta(days=1)})
+    for box in boxes:
+        main[box] = 0
+        # Supply the linked expenditure so a missing 772/773 cannot mask
+        # the date check on an otherwise complete allowance claim.
+        required = {691: 772, 741: 772, 693: 773, 743: 773}.get(box)
+        if required:
+            main[required] = 100
+        with pytest.raises(BundleCreationError, match=f'box {box}.*{opening}'):
+            prepare_ct600a(nil_forms, today=AS_OF)
+        del main[box]
+        if required:
+            del main[required]
+    main[35] = opening
+    main.update({box: box for box in boxes})
+    ctr = render(nil_forms, test_config, schema)
+    amounts = ctr.xpath('ct:AllowancesAndCharges//text() | ct:NotIncluded//text() | '
+                        'ct:QualifyingExpenditure//text()', namespaces=NS)
+    assert sorted(amounts) == sorted(f'{box}.00' for box in boxes)
+
+
+@pytest.mark.parametrize(('closing', 'boxes'), [
+    (date(2017, 4, 1), (715, 720, 740, 745)),
+    (date(2020, 4, 1), (765,)),
+    (date(2024, 4, 1), (721, 722, 746, 747)),
+    (date(2025, 4, 1), (714, 723, 724, 727, 738, 748, 749, 752)),
+    (date(2026, 4, 1), (713, 726, 737, 751)),
+])
+def test_capital_allowance_closing_dates_use_the_period_start(nil_forms, test_config, schema, closing, boxes):
+    del nil_forms['ct600a']
+    main = nil_forms['ct600']
+    main.update({30: closing, 35: closing + timedelta(days=31)})
+    for box in boxes:
+        main[box] = 10
+        with pytest.raises(BundleCreationError, match=f'box {box}.*{closing}'):
+            prepare_ct600a(nil_forms, today=AS_OF)
+        del main[box]
+    main[30] = closing - timedelta(days=1)
+    main.update({box: box for box in boxes})
+    ctr = render(nil_forms, test_config, schema)
+    if closing.year == 2026:
+        assert ctr.xpath('.//ct:ElectricChargePoints/ct:CapitalAllowances/text()', namespaces=NS) == [
+            '713.00', '737.00',
+        ]
+    amounts = ctr.xpath('ct:AllowancesAndCharges//text() | ct:NotIncluded//text() | '
+                        'ct:QualifyingExpenditure//text()', namespaces=NS)
+    assert sorted(amounts) == sorted(f'{box}.00' for box in boxes)

@@ -134,8 +134,12 @@ ct600a:
 * Box 315 must agree with profits before donations in box 300 less
   qualifying donations in 305. The generator fills missing subtotals
   from their income and deduction entries, and rejects conflicting
-  figures. A positive box 315 requires a
-  financial-year breakdown. Enter percentage rates such as `19`, not `0.19`.
+  figures. Box 295 is the sum of the itemised deductions, not an extra
+  deduction. Boxes 225 and 230 share the available non-trading income.
+  A trading loss in 275 cannot exceed the loss in 780 unless 280 is
+  ticked for a carry-back from a later period.
+* A positive box 315 requires a financial-year breakdown. Enter
+  percentage rates such as `19`, not `0.19`.
   Leave unused rows blank or zero. When a period crosses
   1 April, split box 315 by actual days, including both endpoints.
   Round the first year's share to the nearest pound (half up) and put
@@ -154,12 +158,19 @@ ct600a:
   company itself.
 * [Marginal relief](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03905)
   reduces tax calculated at the 25% main rate, not the 19% small profits
-  rate. For periods crossing April 2023 the earlier share still uses its
-  own main rate. The generator checks eligibility for 19% and the maximum
-  relief in 435 using taxable profits plus exempt distributions (620).
+  rate. The generator checks each financial year's eligibility separately
+  using taxable profits plus exempt distributions (620). One share may
+  qualify for 19% and another for marginal relief. Box 435 is the combined
+  relief, rounded once to the penny.
   The annual £50,000 and £250,000 limits are reduced for associated
-  companies and short periods. Without any financial-year rows, gross
-  tax is zero.
+  companies and short periods. Without financial-year rows, gross tax
+  is zero. The [insurance policyholder rate](https://www.gov.uk/hmrc-internal-manuals/life-assurance/lam06010)
+  of 20% is not an alternative rate for ordinary trading profits.
+* Leave Northern Ireland fields blank. The generator uses [HMRC's live
+  v1.994 allowance rules](https://www.gov.uk/government/publications/corporation-tax-technical-specifications-ct600-rim-artefacts).
+  It checks the period end (35) against each allowance's opening date
+  and the period start (30) against its closing date. Leave unavailable
+  fields blank rather than entering zero.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
   480 (including zero), and ticks 485 only for A70. Both ordinary CT600
   and CT600A returns reconcile the tax charge in 510 with 525 (less

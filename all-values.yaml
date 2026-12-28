@@ -12,9 +12,9 @@ ct600:
   # Type of company
   4: 06
 
-  5: true
-  6: true
-  7: true
+  5:
+  6:
+  7:
   8:
 
   # Start of return
@@ -220,7 +220,7 @@ ct600:
   320:
 
   # Northern Ireland profits included
-  325: 103951
+  325:
 
   # Number of associated companies in this period
   326: 123
@@ -429,7 +429,7 @@ ct600:
   585:
 
   # NI Corporation Tax included
-  586: 1241224.14
+  586:
 
   # Ring fence supplementary charge included
   590:
@@ -551,10 +551,10 @@ ct600:
   711: 91231244
 
   # Business premises renovation - Capital allowances
-  715: 91231244
+  715:
 
   # Business premises renovation - Balancing charges
-  720: 91231244
+  720:
 
   # Other allowances and charges - Capital allowances
   725: 91231244
@@ -593,10 +593,10 @@ ct600:
   736: 91231244
 
   # Business premises renovation - Capital allowances
-  740: 91231244
+  740:
 
   # Business premises renovation - Balancing charges
-  745: 91231244
+  745:
 
   # Machinery and plant — super-deduction - Capital allowances
   741: 91231244
@@ -644,7 +644,7 @@ ct600:
   760: 91231244
 
   # Designated environmentally friendly machinery and plant
-  765: 91231244
+  765:
 
   # Machinery and plant on long-life assets and integral features
   770: 91231244

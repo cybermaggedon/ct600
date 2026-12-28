@@ -74,6 +74,27 @@ def _validate(doc, validators):
         30: '2023-01-01', 35: '2023-12-31', 326: 0, 329: True,
         330: 2022, 335: 24658, 340: 19, 380: 2023, 385: 75342, 390: 25, 435: 1687.49,
     }, False, '21833.03', id='transition-main-rates'),
+    pytest.param(33400, {
+        30: '2023-12-01', 35: '2024-07-31', 326: 0, 329: True,
+        330: 2023, 335: 16700, 340: 25, 380: 2024, 385: 16700, 390: 19, 435: 999.50,
+    }, False, '6348.50', id='one-marginal-one-small'),
+    pytest.param(10000, {
+        326: 0, 329: True, 340: 19, 170: 500, 210: 600, 215: 100, 225: 600, 230: 400,
+    }, False, '1900.00', id='non-trading-income-fully-offset'),
+    pytest.param(10000, {
+        326: 0, 329: True, 340: 19, 155: 11000, 165: 11000, 235: 11000, 275: 1000, 280: True,
+    }, False, '1900.00', id='carried-back-loss'),
+    pytest.param(10000, {
+        326: 0, 329: True, 340: 19, 155: 11000, 165: 11000, 235: 11000,
+        275: 1000, 280: False, 780: 1000,
+    }, False, '1900.00', id='loss-arising-without-carry-back'),
+    pytest.param(0, {
+        30: '2021-03-01', 35: '2021-04-01', 691: 50, 693: 25, 726: 40, 741: 20,
+        743: 15, 751: 10, 772: 100, 773: 80,
+    }, False, '0.00', id='first-day-of-new-allowances'),
+    pytest.param(0, {
+        30: '2025-04-01', 35: '2026-03-31', 713: 10, 726: 20, 737: 30, 751: 40,
+    }, False, '0.00', id='ev-allowances-not-balancing-charges'),
 ])
 def test_return_rules(profit, boxes, loan, tax, test_config, validators):
     main = {

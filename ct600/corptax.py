@@ -170,11 +170,6 @@ class InputBundle:
                 "RegistrationNumber": Box(2),
                 "Reference": Box(3),
                 "CompanyType": Box(4, kind="companytype"),
-                "NorthernIreland": {
-                    "NItradingActivity": Box(5, kind="yesno"),
-                    "SME": Box(6, kind="yesno"),
-                    "NIemployer": Box(7, kind="yesno"),
-                },
                 "PeriodCovered": {
                     "From": Box(30, kind="date"),
                     "To": Box(35, kind="date"),
@@ -241,7 +236,7 @@ class InputBundle:
                     "CarriedForwardNonTradeDeficits": Box(263, kind="pounds"),
                     "NonTradingLossIntangibles": Box(265, kind="pounds"),
                     "TradingLosses": Box(275, kind="pounds"),
-                    "TradingLossesCarriedBack": Box(280, kind="yesno"),
+                    "TradingLossesCarriedBack": Box(280, kind="yes"),
                     "TradingLossesCarriedForward": Box(285, kind="pounds"),
                     "NonTradeCapitalAllowances": Box(290, kind="pounds"),
                     "Total": tax_box(295, "pounds"),
@@ -251,7 +246,6 @@ class InputBundle:
                     "QualifyingDonations": Box(305, kind="pounds"),
                 },
                 "ChargeableProfits": calculated[315],
-                "NorthernIrelandProfitsIncluded": Box(325, kind="pounds"),
                 "CorporationTaxChargeable": {
                     "AssociatedCompanies": {
                         "ThisPeriod": Box(326),
@@ -315,7 +309,6 @@ class InputBundle:
                 "SurplusResearchAndDevelopmentCreditsOrCreativeCreditPayable": tax_box(570),
                 "LandOrLifeCreditPayable": tax_box(575),
                 "CapitalAllowancesFirstYearCreditPayable": tax_box(580),
-                "NIcorporationTaxIncluded": Box(586, kind="money"),
                 "TaxAlreadyPaid": Box(595, kind="money"),
                 "TaxOutstandingOrOverpaid": {
                     "TaxOutstanding": Box(600, kind="money"),
@@ -351,6 +344,8 @@ class InputBundle:
                 "VaccineResearch": Box(680, kind="pounds"),
             },
             "LandRemediationEnhancedExpenditure": Box(685, kind="pounds"),
+            # In each pair the lower-numbered box is the allowance. HMRC's
+            # XML sequence has the balancing charge first.
             "AllowancesAndCharges": {
                 "AIACapitalAllowancesInc": Box(690, kind="pounds"),
                 "MachineryAndPlantSuperDeduction": {
@@ -362,49 +357,49 @@ class InputBundle:
                     "CapitalAllowances": Box(693, kind="pounds"),
                 },
                 "MachineryAndPlantSpecialRatePool": {
-                    "BalancingCharges": Box(695, kind="pounds"),
-                    "CapitalAllowances": Box(700, kind="pounds"),
+                    "BalancingCharges": Box(700, kind="pounds"),
+                    "CapitalAllowances": Box(695, kind="pounds"),
                 },
                 "MachineryAndPlantMainPool": {
-                    "BalancingCharges": Box(705, kind="pounds"),
-                    "CapitalAllowances": Box(710, kind="pounds"),
+                    "BalancingCharges": Box(710, kind="pounds"),
+                    "CapitalAllowances": Box(705, kind="pounds"),
                 },
                 "StructuresAndBuildingsCapitalAllowances": Box(711, kind="pounds"),
                 "ElectricChargePoints": {
-                    "BalancingCharges": Box(713, kind="pounds"),
-                    "CapitalAllowances": Box(714, kind="pounds"),
+                    "BalancingCharges": Box(714, kind="pounds"),
+                    "CapitalAllowances": Box(713, kind="pounds"),
                 },
                 "BusinessPremisesRenovationIncluded": {
-                    "BalancingCharges": Box(715, kind="pounds"),
-                    "CapitalAllowances": Box(720, kind="pounds"),
+                    "BalancingCharges": Box(720, kind="pounds"),
+                    "CapitalAllowances": Box(715, kind="pounds"),
                 },
                 "EnterpriseZones": {
-                    "BalancingCharges": Box(721, kind="pounds"),
-                    "CapitalAllowances": Box(722, kind="pounds"),
+                    "BalancingCharges": Box(722, kind="pounds"),
+                    "CapitalAllowances": Box(721, kind="pounds"),
                 },
                 "ZeroEmissionsGoodsVehicles": {
-                    "BalancingCharges": Box(723, kind="pounds"),
-                    "CapitalAllowances": Box(724, kind="pounds"),
+                    "BalancingCharges": Box(724, kind="pounds"),
+                    "CapitalAllowances": Box(723, kind="pounds"),
                 },
                 "ZeroEmissionsCars": {
-                    "BalancingCharges": Box(726, kind="pounds"),
-                    "CapitalAllowances": Box(727, kind="pounds"),
+                    "BalancingCharges": Box(727, kind="pounds"),
+                    "CapitalAllowances": Box(726, kind="pounds"),
                 },
                 "Others": {
-                    "BalancingCharges": Box(725, kind="pounds"),
-                    "CapitalAllowances": Box(730, kind="pounds"),
+                    "BalancingCharges": Box(730, kind="pounds"),
+                    "CapitalAllowances": Box(725, kind="pounds"),
                 },
             },
             "NotIncluded": {
                 "AIACapitalAllowancesNotInc": Box(735, kind="pounds"),
                 "StructuresAndBuildingsCapitalAllowances": Box(736, kind="pounds"),
                 "ElectricChargePoints": {
-                    "BalancingCharges": Box(737, kind="pounds"),
-                    "CapitalAllowances": Box(738, kind="pounds"),
+                    "BalancingCharges": Box(738, kind="pounds"),
+                    "CapitalAllowances": Box(737, kind="pounds"),
                 },
                 "BusinessPremisesRenovationNotIncluded": {
-                    "BalancingCharges": Box(740, kind="pounds"),
-                    "CapitalAllowances": Box(745, kind="pounds"),
+                    "BalancingCharges": Box(745, kind="pounds"),
+                    "CapitalAllowances": Box(740, kind="pounds"),
                 },
                 "MachineryAndPlantSuperDeduction": {
                     "BalancingCharges": Box(742, kind="pounds"),
@@ -415,20 +410,20 @@ class InputBundle:
                     "CapitalAllowances": Box(743, kind="pounds"),
                 },
                 "EnterpriseZones": {
-                    "BalancingCharges": Box(746, kind="pounds"),
-                    "CapitalAllowances": Box(747, kind="pounds"),
+                    "BalancingCharges": Box(747, kind="pounds"),
+                    "CapitalAllowances": Box(746, kind="pounds"),
                 },
                 "ZeroEmissionsGoodsVehicles": {
-                    "BalancingCharges": Box(748, kind="pounds"),
-                    "CapitalAllowances": Box(749, kind="pounds"),
+                    "BalancingCharges": Box(749, kind="pounds"),
+                    "CapitalAllowances": Box(748, kind="pounds"),
                 },
                 "ZeroEmissionsCars": {
-                    "BalancingCharges": Box(751, kind="pounds"),
-                    "CapitalAllowances": Box(752, kind="pounds"),
+                    "BalancingCharges": Box(752, kind="pounds"),
+                    "CapitalAllowances": Box(751, kind="pounds"),
                 },
                 "OtherAllowancesAndCharges": {
-                    "BalancingCharges": Box(750, kind="pounds"),
-                    "CapitalAllowances": Box(755, kind="pounds"),
+                    "BalancingCharges": Box(755, kind="pounds"),
+                    "CapitalAllowances": Box(750, kind="pounds"),
                 },
             },
             "QualifyingExpenditure": {
