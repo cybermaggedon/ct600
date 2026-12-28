@@ -211,7 +211,7 @@ class InputBundle:
                         "NetProfits": tax_box(165, "pounds"),
                     },
                     "NonTradingLoanProfitsAndGains": Box(170, kind="pounds"),
-                    "IncomeStatedNet": Box(172, kind="yesno"),
+                    "IncomeStatedNet": Box(172, kind="yes"),
                     "NonLoanAnnuitiesAnnualPaymentsDiscounts": Box(175, kind="pounds"),
                     "NonUKdividends": Box(180, kind="pounds"),
                     "DeductedIncome": Box(185, kind="pounds"),

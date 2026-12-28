@@ -7,6 +7,14 @@ from .exceptions import BundleCreationError
 _REFORM = date(2017, 4, 1)
 _CAPITAL_REFORM = date(2020, 4, 1)
 _ANNUAL_ALLOWANCE = 5_000_000
+_PRE_GAINS = 'capital_gains_before_april_2020'
+_PRE_LOSSES = 'capital_losses_before_april_2020'
+_FIELDS = {
+    'deductions_allowance', 'management_expenses', 'uk_dividends',
+    'trading_loss_carry_back', 'capital_allowance_carry_back', 'loan_deficit_carry_back',
+    _PRE_GAINS, _PRE_LOSSES, 'qualifying_lease_credits',
+    'insolvent_liquidation_gains', 'unused_capital_losses',
+}
 
 
 def _period_allowance(start, end):
@@ -19,27 +27,106 @@ def _period_allowance(start, end):
     return _ANNUAL_ALLOWANCE * days // (anniversary - start).days
 
 
-def _check_restriction(main, pounds, start, end, details, eligible, non_trading):
+def _capital_claim(pounds, start, end, details):
+    """Return restricted losses used and the gains they can relieve."""
+    carried = max(0, pounds(215) - pounds(825))
+    split = start < _CAPITAL_REFORM <= end
+    if not split:
+        if _PRE_GAINS in details or _PRE_LOSSES in details:
+            raise BundleCreationError('The capital split applies only to periods straddling 1 April 2020')
+        if end < _CAPITAL_REFORM:
+            return 0, 0
+        return carried, pounds(220) + carried
+
+    # FA 2020 Sch 4 para 44: use accrual dates, not days in each part.
+    # Offset in-year losses (including excess from the other part) first,
+    # then use brought-forward losses against the unrestricted gains first.
+    if carried or _PRE_GAINS in details or _PRE_LOSSES in details:
+        for field, box in ((_PRE_GAINS, 210), (_PRE_LOSSES, 825)):
+            if pounds(box) and field not in details:
+                raise BundleCreationError(f'Specify loss_relief.{field} for the split of box {box}')
+            if details.get(field, 0) > pounds(box):
+                raise BundleCreationError(f'loss_relief.{field} cannot exceed box {box}')
+    net = max(0, pounds(210) - pounds(825))
+    pre = min(net, max(0, details.get(_PRE_GAINS, 0) - details.get(_PRE_LOSSES, 0)))
+    return max(0, carried - pre), net - pre
+
+
+def _allowance(start, end, details, specified_profits, capital, gains):
+    """Validate the declared total, not just its ordinary s269ZR/ZW component."""
+    # s269ZX: only eligible rescue credits, capped at specified profits
+    # (before in-year reliefs and including I-E profits).
+    increase = min(details.get('qualifying_lease_credits', 0), max(0, specified_profits))
+    # s269ZWA: the qualifying net gains and unused losses in an insolvent
+    # winding up cannot be inferred from the company type or box 215 alone.
+    if 'insolvent_liquidation_gains' in details or 'unused_capital_losses' in details:
+        if start < _CAPITAL_REFORM:
+            raise BundleCreationError('The insolvency increase requires a period starting from 1 April 2020')
+        if 'insolvent_liquidation_gains' not in details or 'unused_capital_losses' not in details:
+            raise BundleCreationError('Specify both insolvent_liquidation_gains and unused_capital_losses')
+        if details['insolvent_liquidation_gains'] > gains:
+            raise BundleCreationError('insolvent_liquidation_gains exceed net gains before carried losses')
+        if details['unused_capital_losses'] < capital:
+            raise BundleCreationError('unused_capital_losses cannot be less than the carried losses used')
+        increase += min(details['insolvent_liquidation_gains'], details['unused_capital_losses'])
+
+    limit = _period_allowance(start, end) + increase
+    allowance = details.get('deductions_allowance', limit)
+    if allowance > limit:
+        raise BundleCreationError(f'The deductions allowance cannot exceed £{limit:,} for this period')
+    if allowance < increase:
+        raise BundleCreationError('deductions_allowance must include the statutory increases')
+    return allowance
+
+
+def _carry_backs(main, pounds, details):
+    """Amounts from later periods, not the whole value of a mixed claim."""
+    trading = details.get('trading_loss_carry_back')
+    if trading is not None:
+        if bool(trading) != bool(main.get(280)):
+            raise BundleCreationError('trading_loss_carry_back must agree with box 280')
+        if trading > pounds(275) or pounds(275) - trading > pounds(780):
+            raise BundleCreationError('trading_loss_carry_back must reconcile with boxes 275 and 780')
+    elif not main.get(280):
+        trading = 0
+    elif not pounds(780):
+        trading = pounds(275)
+
+    capital = details.get('capital_allowance_carry_back', 0)
+    if capital > pounds(290):
+        raise BundleCreationError('capital_allowance_carry_back cannot exceed box 290')
+
+    loan = details.get('loan_deficit_carry_back')
+    if loan is not None and bool(loan) != bool(main.get(172)):
+        raise BundleCreationError('loan_deficit_carry_back must agree with box 172')
+    if not main.get(172):
+        loan = 0
+    return trading, capital, loan
+
+
+def _check_restriction(main, pounds, start, end, details, eligible, non_trading, ordinary):
     """Check the overall ceiling and feasibility of a shared allowance allocation."""
+    trading_back, allowances_back, loan_back = _carry_backs(main, pounds, details)
+    capital, gains = _capital_claim(pounds, start, end, details)
     if end < _REFORM:
+        if details.get('qualifying_lease_credits'):
+            raise BundleCreationError('The lease credit increase is not available before 1 April 2017')
         return
 
-    # In-year capital, property and intangible losses are used before earlier
-    # losses. Box 850 reports *excess* expenses, not the in-year amount used.
+    # Box 850 reports excess expenses, not the in-year amount used.
     investment = pounds(225)
     trading = pounds(160) + investment
-    capital = max(pounds(215) - pounds(825), 0)
     days = (end - start).days + 1
-    capital_days = max(0, (end - max(start, _CAPITAL_REFORM)).days + 1)
-    capital = capital * capital_days // days
     other = pounds(230) + capital
     general = (pounds(263) + pounds(285) + max(pounds(250) - pounds(805), 0)
                + max(pounds(265) - pounds(830), 0) + details.get('management_expenses', 0))
     claimed = trading + other + general
-    limit = _period_allowance(start, end)
-    allowance = details.get('deductions_allowance', limit)
-    if allowance > limit:
-        raise BundleCreationError(f'The deductions allowance cannot exceed £{limit:,} for this period')
+    dividends = pounds(180) + details.get('uk_dividends', 0)
+    excluded = max(0, dividends - investment)
+    if loan_back is None and details.get('qualifying_lease_credits'):
+        raise BundleCreationError('Specify loss_relief.loan_deficit_carry_back for box 172')
+    specified = pounds(235) + trading + other + (loan_back or 0) - excluded
+    allowance = _allowance(start, end, details, specified, capital, gains)
     if 'management_expenses' not in details and pounds(245) and claimed + pounds(245) > allowance:
         raise BundleCreationError(
             'Specify the carried-forward part of box 245 in loss_relief.management_expenses '
@@ -52,17 +139,18 @@ def _check_restriction(main, pounds, start, end, details, eligible, non_trading)
     if claimed <= allowance:
         return
 
-    # Section 269ZF: add back carried deductions and carry-backs, but not
-    # in-year reliefs. Distributions within CTA 2009 Part 9A are excluded.
-    dividends = pounds(180) + details.get('uk_dividends', 0)
-    excluded = max(0, dividends - investment)
-    carry_back = pounds(275) if main.get(280) else 0
-    qualifying = max(0, pounds(315) + claimed + carry_back - excluded)
+    # s269ZF(5): restore only relief originating in later periods. Box
+    # 170 is already net of its carry-back, unlike the gross profit inputs.
+    if trading_back is None:
+        raise BundleCreationError('Specify loss_relief.trading_loss_carry_back for the mixed box 275 claim')
+    if loan_back is None:
+        raise BundleCreationError('Specify loss_relief.loan_deficit_carry_back for box 172')
+    # s269ZFB: ordinary already excludes policyholders' taxable I-E profits.
+    qualifying = max(0, ordinary + claimed + trading_back + allowances_back + loan_back - excluded)
     # For an s46 claim the eligible investment income counts towards the
     # trading stream. The overall limit still counts each pound only once.
     trading_profit = pounds(155) + (eligible if investment else 0)
-    other_profit = max(0, non_trading - investment + capital - excluded)
-    gains = pounds(220) * capital_days // days + capital
+    other_profit = max(0, non_trading - investment + capital + loan_back - excluded)
 
     # For a period straddling April 2017 only the post-reform share is
     # restricted. The general rule for a full period is C <= A + (P-A)/2.
@@ -87,14 +175,14 @@ def _check_restriction(main, pounds, start, end, details, eligible, non_trading)
         )
 
 
-def check_losses(main, pounds, start, end, details):
+def check_losses(main, pounds, start, end, details, ordinary):
     """Validate available income and the claims made against it, in whole pounds."""
     if details is None:
         details = {}
     if not isinstance(details, dict):
         raise BundleCreationError('loss_relief must be a mapping')
     for name, amount in details.items():
-        if name not in ('deductions_allowance', 'management_expenses', 'uk_dividends'):
+        if name not in _FIELDS:
             raise BundleCreationError(f'Unknown loss_relief field {name}')
         if type(amount) is not int or amount < 0:
             raise BundleCreationError(f'loss_relief.{name} must be a non-negative whole-pound amount')
@@ -118,4 +206,4 @@ def check_losses(main, pounds, start, end, details):
         raise BundleCreationError(
             f'CT600 box 230 exceeds the remaining non-trading profits of £{non_trading - investment}'
         )
-    _check_restriction(main, pounds, start, end, details, eligible, non_trading)
+    _check_restriction(main, pounds, start, end, details, eligible, non_trading, ordinary)

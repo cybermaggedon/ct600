@@ -210,9 +210,12 @@ If applicable, supply the following alongside `ct600:` in whole pounds:
 
 ```yaml
 loss_relief:
-  deductions_allowance: 1000000  # this company's allocation, not the group total
+  deductions_allowance: 1000000  # company total including any statutory increases
   management_expenses: 20000     # brought-forward part of 245
   uk_dividends: 500              # qualifying trade-related dividends within 205
+  trading_loss_carry_back: 3000  # later-period amount within 275 (280 ticked)
+  capital_allowance_carry_back: 1000  # later-period amount within 290
+  loan_deficit_carry_back: 2000  # already deducted from 170 (172 ticked)
 ```
 
 These are local cross-checks; they are not extra CT600 boxes. Without
@@ -225,6 +228,30 @@ the claims fit within a shared allowance, not whether a group's
 allocation statement or your underlying losses are correct. Include the
 [allowance and its allocation](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05230)
 in the tax computations.
+
+Only the [carried-back parts](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05060)
+of 275, 290 and net loan income are added back for the loss restriction.
+Box 280 alone does not identify an amount. If box 780 is blank or zero,
+the whole of a ticked claim is from a later period. Otherwise specify the
+split when the restriction applies. For 172, give the amount deducted,
+not the net amount in 170. For 290, omit the carry-back if all allowances
+arose this period. These entries do not change the amounts sent to HMRC.
+
+For a period spanning **1 April 2020**, report the parts of 210 and 825
+arising through 31 March by disposal date in `capital_gains_before_april_2020`
+and `capital_losses_before_april_2020`. Enter zero where all the amounts
+arose later. When using earlier years' capital losses, the generator
+offsets in-year losses across both parts before applying the restriction
+to [post-commencement gains](https://www.legislation.gov.uk/ukpga/2020/14/schedule/4/paragraph/44).
+
+For [qualifying lease credits](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05280),
+set `qualifying_lease_credits` to the eligible amount included in profits.
+For example, £20m of such credits within £22m of specified profits raises
+a £5m allowance to £25m. For an [insolvent winding up](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZWA),
+give `insolvent_liquidation_gains` net of current losses and excluded
+transfers, and `unused_capital_losses` from earlier periods. The increase
+is the smaller amount. Establish eligibility and show the allowance before
+and after each increase in the computations.
 
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.

@@ -492,7 +492,7 @@ class Computations:
             Definition(170, "Bank, building society or other interest, and profits from non-trading loan relationships").set(
                 self.non_trading_loan_profits()
             ),
-            Definition(172, "Box 170 net of carrying back deficit"),
+            Definition(172, "Box 170 is net of a deficit carried back; specify loan_deficit_carry_back in loss_relief"),
             Definition(175, "Annual payments not otherwise charged to Corporation Tax and from which Income Tax has not been deducted"),
             Definition(180, "Non-exempt dividends or distributions from non-UK resident companies"),
             Definition(185, "Income from which Income Tax has been deducted"),
@@ -516,9 +516,9 @@ class Computations:
             Definition(263, "Carried forward non-trade deficits from loan relationships and derivative contracts (financial instruments)"),
             Definition(265, "Non-trading losses on intangible fixed assets"),
             Definition(275, "Trading losses of this or a later accounting period"),
-            Definition(280, "Put an X in box 280 if amounts carried back from later accounting periods are included in box 275"),
+            Definition(280, "Box 275 includes losses carried back; specify trading_loss_carry_back in loss_relief for mixed claims"),
             Definition(285, "Trading losses carried forward and claimed against total profits"),
-            Definition(290, "Non-trade capital allowances"),
+            Definition(290, "Non-trade capital allowances; specify any capital_allowance_carry_back in loss_relief"),
             Definition(295, "Total of deductions and reliefs"),
             Definition(
                 300, "Profits before qualifying donations and group relief"

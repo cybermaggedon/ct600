@@ -809,6 +809,7 @@ ct600:
 
 loss_relief:
   deductions_allowance: 1000000
+  trading_loss_carry_back: 50000
 
 ct600a:
   5: true

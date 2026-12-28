@@ -1658,7 +1658,7 @@ def test_carried_forward_losses_restricted_before_calculating_tax(forms, test_co
                  340: 25, 440: 1250000, 475: 1250000})
     ctr = render(forms, test_config, schema)
     assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '1250000.00'
-    main.update({claim: 10000001, 315: 4999999})
+    main.update({claim: 10000001, 315: 4999999, 335: 4999999, 440: 1249999.75, 475: 1249999.75})
     with pytest.raises(BundleCreationError, match='deduction limit'):
         prepare_ct600a(forms, today=AS_OF)
 

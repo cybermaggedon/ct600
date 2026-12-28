@@ -381,7 +381,7 @@ def _associated_companies(main, start, end):
     return period or first
 
 
-def _profit_totals(main, start, end, loss_relief):
+def _profit_totals(main):
     """Use the whole pounds HMRC sees, including when a source has pence."""
     totals = {}
 
@@ -419,9 +419,12 @@ def _profit_totals(main, start, end, loss_relief):
     if pounds(260) > pounds(795):
         raise BundleCreationError('CT600 box 260 cannot exceed the current-period deficit in box 795')
 
+    for flag in (172, 280):
+        if main.get(flag) is not None and not isinstance(main[flag], bool):
+            raise BundleCreationError(f'CT600 box {flag} must be true or false')
+    if main.get(172) and (main.get(170) is None or pounds(795)):
+        raise BundleCreationError('CT600 box 172 requires a net profit in 170 and no deficit in 795')
     carry_back = main.get(280)
-    if carry_back is not None and not isinstance(carry_back, bool):
-        raise BundleCreationError('CT600 box 280 must be true or false')
     trading_losses = pounds(275)
     if carry_back and not trading_losses:
         raise BundleCreationError('CT600 box 280 requires a positive trading loss in box 275')
@@ -432,9 +435,7 @@ def _profit_totals(main, start, end, loss_relief):
     # 310 and 312 require CT600C and are rejected before this calculation.
     subtotal(315, (300,), (305,))
     totals.setdefault(315, 0)
-    if loss_relief is not None or any(main.get(b) for b in (160, 215, 225, 230, 245, 250, 263, 265, 285)):
-        check_losses(main, pounds, start, end, loss_relief)
-    return totals
+    return totals, pounds
 
 
 def _profit_limits(main, year, days, fy_days, profits):
@@ -494,7 +495,7 @@ def _financial_year_taxes(main, start, end, profits):
             main.get(b) or main.get(b + 10) for rows in FY_PROFITS.values() for b in rows
         ):
             raise BundleCreationError('CT600 box 330 and a rated first-year row are required')
-        return {}, 0
+        return {}, 0, 0
 
     if main.get(435):
         if end >= date(2023, 4, 1) and not main.get(329):
@@ -539,7 +540,7 @@ def _financial_year_taxes(main, start, end, profits):
                 raise BundleCreationError(
                     f'CT600 box {rate_box}: 30% for FY {expected_year} requires unsupported CT600I'
                 )
-            if main[4] == 5 and percentage == 20:
+            if main[4] == 5 and expected_year >= 2017 and percentage == 20:
                 relief_profits -= profit
                 if year == 330:
                     first_ordinary -= profit
@@ -587,12 +588,14 @@ def _financial_year_taxes(main, start, end, profits):
             tax = _at_rate(profit, percentage / 100)
             _check(main, tax_box, tax, 'CT600 box ')
             taxes[tax_box] = tax
-    return taxes, relief_pence
+    return taxes, relief_pence, relief_profits
 
 
 def _main_tax(main, start, end, loss_relief, payable=None):
-    profits = _profit_totals(main, start, end, loss_relief)
-    totals, relief_pence = _financial_year_taxes(main, start, end, profits[315])
+    profits, pounds = _profit_totals(main)
+    totals, relief_pence, ordinary = _financial_year_taxes(main, start, end, profits[315])
+    if loss_relief is not None or any(main.get(b) for b in (160, 215, 225, 230, 245, 250, 263, 265, 285)):
+        check_losses(main, pounds, start, end, loss_relief, ordinary)
 
     def amount(box):
         if box in totals:

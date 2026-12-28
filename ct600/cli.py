@@ -233,9 +233,17 @@ class CT600CLI:
         print("""
 # Optional local checks; copy any applicable amounts from your computations.
 # loss_relief:
-#   deductions_allowance:  # company allocation for this period, in whole pounds
+#   deductions_allowance:  # company total including statutory increases
 #   management_expenses:   # brought-forward amount included in box 245
 #   uk_dividends:          # qualifying taxable dividends included in box 205
+#   trading_loss_carry_back:       # part of 275 from later periods (280)
+#   capital_allowance_carry_back:  # part of 290 from later periods
+#   loan_deficit_carry_back:       # amount deducted to arrive at 170 (172)
+#   capital_gains_before_april_2020:   # part of 210, for straddling periods
+#   capital_losses_before_april_2020:  # part of 825, for straddling periods
+#   qualifying_lease_credits:      # CTA 2010 s269ZX
+#   insolvent_liquidation_gains:   # eligible net gains under s269ZWA
+#   unused_capital_losses:         # opening balance for that increase
 
 # Optional CT600A (box 95). Leave blank if not applicable.
 ct600a:

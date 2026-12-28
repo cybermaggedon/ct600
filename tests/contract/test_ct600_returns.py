@@ -125,6 +125,40 @@ def _validate(doc, validators):
     }, False, '1250000.00', id='restricted-trading-losses'),
 ])
 def test_return_rules(profit, boxes, loan, tax, test_config, validators):
+    _check_return(profit, boxes, loan, tax, test_config, validators)
+
+
+@pytest.mark.parametrize(('profit', 'boxes', 'details', 'tax'), [
+    pytest.param(15000000, {
+        4: 5, 145: 25000000, 155: 25000000, 165: 25000000, 235: 25000000,
+        285: 10000000, 335: 10000000, 340: 20, 350: 5000000, 355: 25,
+    }, {}, '3250000.00', id='insurance-loss-ceiling'),
+    pytest.param(2500000, {
+        145: 15000000, 155: 15000000, 165: 15000000, 235: 15000000,
+        275: 4000000, 280: True, 780: 3000000, 285: 8500000,
+    }, {'trading_loss_carry_back': 1000000}, '625000.00', id='mixed-trade-loss'),
+    pytest.param(2000000, {
+        30: '2019-10-01', 35: '2020-09-30', 145: 0, 155: 0, 165: 0,
+        210: 9000000, 215: 7000000, 330: 2019, 335: 1000000, 340: 19,
+        380: 2020, 385: 1000000, 390: 19,
+    }, {'capital_gains_before_april_2020': 0}, '380000.00', id='post-commencement-gains'),
+    pytest.param(2000000, {
+        145: 15000000, 155: 15000000, 165: 15000000, 235: 15000000,
+        285: 10000000, 290: 3000000,
+    }, {'capital_allowance_carry_back': 3000000}, '500000.00', id='capital-allowance-carry-back'),
+    pytest.param(2000000, {
+        145: 0, 155: 0, 165: 0, 170: 12000000, 172: True, 230: 10000000,
+    }, {'loan_deficit_carry_back': 3000000}, '500000.00', id='loan-deficit-carry-back'),
+    pytest.param(0, {
+        145: 22000000, 155: 22000000, 160: 22000000,
+    }, {'deductions_allowance': 25000000, 'qualifying_lease_credits': 20000000},
+        '0.00', id='ctm05280-lease-increase'),
+])
+def test_loss_return_rules(profit, boxes, details, tax, test_config, validators):
+    _check_return(profit, boxes, False, tax, test_config, validators, details)
+
+
+def _check_return(profit, boxes, loan, tax, test_config, validators, details=None):
     main = {
         1: 'Example Ltd', 3: '8596148860', 4: 0, 30: '2025-04-01', 35: '2026-03-31',
         80: True, 145: profit, 155: profit, 165: profit, 235: profit, 300: profit,
@@ -134,6 +168,8 @@ def test_return_rules(profit, boxes, loan, tax, test_config, validators):
         main.update({330: 2025, 335: profit, 340: 25})
     main.update(boxes)
     values = {'ct600': main}
+    if details:
+        values['loss_relief'] = details
     if loan:
         values['ct600a'] = {5: False, 10: [{'name': 'Alex Jones', 'amount': 2000}]}
     elif profit:
