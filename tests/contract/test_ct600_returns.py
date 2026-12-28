@@ -13,6 +13,22 @@ from ct600.corptax import InputBundle, ct_ns
 from ct600.submission import create_submission_request
 
 
+def _compile_rules(xslt):
+    # HMRC uses document('') to look up namespace prefixes only when
+    # formatting an error path. Bind the embedded table as a result-tree
+    # fragment instead, without allowing file or network reads.
+    mappings = xslt.find('{http://www.decisionsoft.com/rim}namespaceMappings')
+    if mappings is not None:
+        table = ET.SubElement(xslt, '{http://www.w3.org/1999/XSL/Transform}variable',
+                              name='rimNamespaces')
+        table.append(mappings)
+        for lookup in xslt.iter('{http://www.w3.org/1999/XSL/Transform}variable'):
+            select = lookup.get('select', '')
+            if select.startswith("document('')//dsl-rim:namespaceMapping"):
+                lookup.set('select', select.replace("document('')", 'exsl:node-set($rimNamespaces)'))
+    return ET.XSLT(xslt, access_control=ET.XSLTAccessControl.DENY_ALL)
+
+
 @pytest.fixture(scope='module')
 def validators():
     archive = os.environ.get('CT600_RIM_ZIP')
@@ -25,7 +41,17 @@ def validators():
         parser = ET.XMLParser(resolve_entities=False, no_network=True)
         xsd = ET.XMLSchema(ET.fromstring(pack.read(schema), parser))
         xslt = ET.fromstring(pack.read(schema[:-4] + '.xslt'), parser)
-        return xsd, ET.XSLT(xslt, access_control=ET.XSLTAccessControl.DENY_ALL)
+        return xsd, _compile_rules(xslt)
+
+
+def _validate(doc, validators):
+    schema, rules = validators
+    envelope = doc.find('.//ct:IRenvelope', {'ct': ct_ns})
+    schema.assertValid(envelope)
+    if rules is not None:
+        errors = rules(doc).getroot()
+        assert len(errors) == 0, ET.tostring(errors, encoding='unicode')
+    return envelope
 
 
 @pytest.mark.parametrize(('profit', 'boxes', 'loan', 'tax'), [
@@ -35,6 +61,7 @@ def validators():
     pytest.param(100000, {326: 0, 329: True, 435: 2250}, False, '22750.00', id='marginal'),
     pytest.param(100000, {326: 0, 329: True, 435: 2250}, True, '23425.00', id='marginal-with-loan'),
     pytest.param(365000, {}, True, '91925.00', id='main-with-loan'),
+    pytest.param(2000000, {326: 0, 630: True}, True, '500675.00', id='quarterly-with-loan'),
     pytest.param(2000000, {326: 0, 630: True}, False, '500000.00', id='quarterly'),
     pytest.param(2000000, {
         30: '2022-04-01', 35: '2023-03-31', 330: 2022, 340: 19, 625: 1, 630: True,
@@ -69,11 +96,35 @@ def test_return_rules(profit, boxes, loan, tax, test_config, validators):
     )
     request.add_irmark()
     doc = ET.fromstring(request.toxml())
-    envelope = doc.find('.//ct:IRenvelope', {'ct': ct_ns})
-    schema, rules = validators
-    schema.assertValid(envelope)
-    if rules is not None:
-        errors = rules(doc).getroot()
-        assert len(errors) == 0, ET.tostring(errors, encoding='unicode')
+    envelope = _validate(doc, validators)
     assert envelope.findtext('.//ct:CalculationOfTaxOutstandingOrOverpaid/ct:TaxPayable',
                              namespaces={'ct': ct_ns}) == tax
+
+
+def test_hmrc_error_includes_code_and_box_path(test_config, validators):
+    if validators[1] is None:
+        pytest.skip('Set CT600_RIM_ZIP to exercise HMRC error reporting')
+    main = {
+        1: 'Example Ltd', 3: '8596148860', 4: 0, 30: '2025-04-01', 35: '2026-03-31',
+        80: True, 145: 0, 155: 0, 165: 0, 235: 0, 300: 0, 315: 0,
+        975: 'Alex Jones', 985: 'Director',
+    }
+    bundle = InputBundle(b'<computation/>', b'<accounts/>', {'ct600': main}, test_config, {})
+    request = create_submission_request(
+        CT600Config(test_config), main[3], bundle.get_return(today=date(2026, 12, 1))
+    )
+    request.add_irmark()
+    doc = ET.fromstring(request.toxml())
+    # Corrupt the XML after generation to exercise HMRC's negative path.
+    doc.find('.//ct:ProfitsBeforeDonationsAndGroupRelief', {'ct': ct_ns}).text = '365000.00'
+    with pytest.raises(AssertionError, match='9335') as error:
+        _validate(doc, validators)
+    assert 'ct:ProfitsBeforeDonationsAndGroupRelief' in str(error.value)
+
+
+def test_rule_diagnostics_do_not_enable_external_reads():
+    sheet = ET.XML(b'''<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+      <xsl:template match="/"><xsl:value-of select="document('file:///not-a-rim-resource')"/></xsl:template>
+    </xsl:stylesheet>''')
+    with pytest.raises(ET.XSLTApplyError, match='read rights|read for .* refused'):
+        _compile_rules(sheet)(ET.XML(b'<return/>'))

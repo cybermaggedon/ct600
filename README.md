@@ -131,8 +131,11 @@ ct600a:
   still checks 33.75%. To file early at that rate, enter A20 calculated at
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
-* A positive box 315 requires box 330 and a breakdown of the profits by
-  financial year. Enter percentage rates, for example `19`, not `0.19`.
+* Box 315 must agree with profits before donations in box 300 less
+  qualifying donations in 305. The generator fills missing subtotals
+  from their income and deduction entries, and rejects conflicting
+  figures. A positive box 315 requires a
+  financial-year breakdown. Enter percentage rates such as `19`, not `0.19`.
   Leave unused rows blank or zero. When a period crosses
   1 April, split box 315 by actual days, including both endpoints.
   Round the first year's share to the nearest pound (half up) and put
@@ -152,17 +155,21 @@ ct600a:
 * [Marginal relief](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03905)
   reduces tax calculated at the 25% main rate, not the 19% small profits
   rate. For periods crossing April 2023 the earlier share still uses its
-  own main rate. Box 435 must be less than gross tax (430). Without any
-  financial-year rows, gross tax is zero.
+  own main rate. The generator checks eligibility for 19% and the maximum
+  relief in 435 using taxable profits plus exempt distributions (620).
+  The annual £50,000 and £250,000 limits are reduced for associated
+  companies and short periods. Without any financial-year rows, gross
+  tax is zero.
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
   480 (including zero), and ticks 485 only for A70. Both ordinary CT600
   and CT600A returns reconcile the tax charge in 510 with 525 (less
   Income Tax deducted, minimum zero) and 528 (plus 526). Review Income
   Tax refunds, payable credits and repayment requests after changing a
-  loan. Conflicting figures stop generation, as do unsupported CT600I
-  ring-fence trades (135, 320, 505, 585 and 590), CT600K restitution tax
-  (141 and 527), Electricity Generator Levy (502 and 987) and AVEC/VGEC
-  (541) entries.
+  loan. CT600A is the only supported supplementary page. Leave all
+  other supplementary indicators and dependent claims blank, including
+  R&D credits requiring CT600L and creative credits requiring CT600P
+  (including 886). Unsupported entries stop generation rather than
+  being dropped. Box 980 is for local records only.
 * Quoted and unquoted decimal box keys, including `+515`, mean the same
   thing. Duplicate keys are rejected in both YAML and JSON.
 

@@ -4,6 +4,7 @@ from lxml import etree as ET
 import base64
 from . computations import Computations
 from .ct600a import FY_PROFITS, prepare_ct600a
+from .exceptions import BundleCreationError
 from .file_operations import normalize_form_values
 import sys
 
@@ -143,10 +144,10 @@ class InputBundle:
 
         loans, calculated = prepare_ct600a(self.form_values, today=today)
 
-        def tax_box(number):
+        def tax_box(number, kind="money"):
             if number in calculated:
                 return calculated[number]
-            return Box(number, kind="money")
+            return Box(number, kind=kind)
 
         def financial_year(year):
             details = [
@@ -173,7 +174,6 @@ class InputBundle:
                     "NItradingActivity": Box(5, kind="yesno"),
                     "SME": Box(6, kind="yesno"),
                     "NIemployer": Box(7, kind="yesno"),
-                    "SpecialCircumstances": Box(8, kind="yesno"),
                 },
                 "PeriodCovered": {
                     "From": Box(30, kind="date"),
@@ -186,7 +186,6 @@ class InputBundle:
                 "MultipleReturns": Box(50, kind="yesno"),
                 "ProvisionalFigures": Box(55, kind="yesno"),
                 "PartOfNonSmallGroup": Box(60, kind="yesno"),
-                "RegisteredAvoidanceScheme": Box(65, kind="yesno"),
                 "TransferPricing": {
                     "Adjustment": Box(70, kind="yesno"),
                     "SME": Box(75, kind="yesno"),
@@ -203,16 +202,6 @@ class InputBundle:
                 },
                 "SupplementaryPages": {
                     "CT600A": "yes" if loans else None,
-                    "CT600B": Box(100, kind="yesno"),
-                    "CT600C": Box(105, kind="yesno"),
-                    "CT600D": Box(110, kind="yesno"),
-                    "CT600E": Box(115, kind="yesno"),
-                    "CT600F": Box(120, kind="yesno"),
-                    "CT600G": Box(125, kind="yesno"),
-                    "CT600H": Box(130, kind="yesno"),
-                    "CT600J": Box(140, kind="yesno"),
-                    "CT600L": Box(142, kind="yesno"),
-                    "CT600N": Box(144, kind="yesno"),
                 }
             },
             "Turnover": {
@@ -224,7 +213,7 @@ class InputBundle:
                     "Trading": {
                         "Profits": Box(155, kind="pounds"),
                         "LossesBroughtForward": Box(160, kind="pounds"),
-                        "NetProfits": Box(165, kind="pounds"),
+                        "NetProfits": tax_box(165, "pounds"),
                     },
                     "NonTradingLoanProfitsAndGains": Box(170, kind="pounds"),
                     "IncomeStatedNet": Box(172, kind="yesno"),
@@ -233,17 +222,16 @@ class InputBundle:
                     "DeductedIncome": Box(185, kind="pounds"),
                     "PropertyBusinessIncome": Box(190, kind="pounds"),
                     "NonTradingGainsIntangibles": Box(195, kind="pounds"),
-                    "TonnageTaxProfits": Box(200, kind="pounds"),
                     "OtherIncome": Box(205, kind="pounds"),
                 },
                 "ChargeableGains": {
                     "GrossGains": Box(210, kind="pounds"),
                     "AllowableLosses": Box(215, kind="pounds"),
-                    "NetChargeableGains": Box(220, kind="pounds"),
+                    "NetChargeableGains": tax_box(220, "pounds"),
                 },
                 "LossesBroughtForward": Box(225, kind="pounds"),
                 "NonTradeDeficitsOnLoans": Box(230, kind="pounds"),
-                "ProfitsBeforeOtherDeductions": Box(235, kind="pounds"),
+                "ProfitsBeforeOtherDeductions": tax_box(235, "pounds"),
                 "DeductionsAndReliefs": {
                     "UnquotedShares": Box(240, kind="pounds"),
                     "ManagementExpenses": Box(245, kind="pounds"),
@@ -256,17 +244,13 @@ class InputBundle:
                     "TradingLossesCarriedBack": Box(280, kind="yesno"),
                     "TradingLossesCarriedForward": Box(285, kind="pounds"),
                     "NonTradeCapitalAllowances": Box(290, kind="pounds"),
-                    "Total": Box(295, kind="pounds"),
+                    "Total": tax_box(295, "pounds"),
                 },
                 "ChargesAndReliefs": {
-                    "ProfitsBeforeDonationsAndGroupRelief": Box(
-                        300, kind="pounds"
-                    ),
+                    "ProfitsBeforeDonationsAndGroupRelief": tax_box(300, "pounds"),
                     "QualifyingDonations": Box(305, kind="pounds"),
-                    "GroupRelief": Box(310, kind="pounds"),
-                    "GroupReliefForCarriedForwardLosses": Box(312, kind="pounds"),
                 },
-                "ChargeableProfits": Box(315, kind="pounds"),
+                "ChargeableProfits": calculated[315],
                 "NorthernIrelandProfitsIncluded": Box(325, kind="pounds"),
                 "CorporationTaxChargeable": {
                     "AssociatedCompanies": {
@@ -302,14 +286,15 @@ class InputBundle:
                     "JobRetentionBonusOverpayment": Box(474, kind="money"),
                 },
             },
+            "EnergyProfitsLevy": {
+                "EOGPLamounts": Box(986, kind="pounds"),
+            },
             "CalculationOfTaxOutstandingOrOverpaid": {
                 "NetCorporationTaxLiability": tax_box(475),
                 "LoansToParticipators": calculated.get(480),
                 "CT600AreliefDue": "yes" if "LoanLaterReliefNow" in loans else None,
-                "CFCtaxPayable": Box(490, kind="money"),
                 "BankLevyPayable": Box(495, kind="money"),
                 "BankSurchargePayable": Box(496, kind="money"),
-                "RPDTpayable": Box(497, kind="money"),
                 "CFCandBankLevyTotal": tax_box(500),
                 "EOGPLpayable": Box(501, kind="money"),
                 "TaxChargeable": tax_box(510),
@@ -322,8 +307,6 @@ class InputBundle:
                 "TaxPayableIncludingRestitutionTax": tax_box(528),
             },
             "TaxReconciliation": {
-                "ResearchAndDevelopmentCredit": Box(530, kind="money"),
-                "CreativeCredit": Box(540, kind="money"),
                 "ResearchAndDevelopmentVaccineOrCreativeTaxCredit": tax_box(545),
                 "LandRemediationCredit": Box(550, kind="money"),
                 "LifeAssuranceCompanyCredit": Box(555, kind="money"),
@@ -340,6 +323,11 @@ class InputBundle:
                 },
                 "RefundsSurrendered": Box(610, kind="money"),
                 "RandDExpenditureCreditsSurrendered": Box(615, kind="money"),
+                "ExporterInformation": {
+                    "GoodsExported": Box(616, kind="yes"),
+                    "ServicesExported": Box(617, kind="yes"),
+                    "NeitherGoodsNorServicesExported": Box(618, kind="yes"),
+                },
             },
             "IndicatorsAndInformation": {
                 "FrankedInvestmentIncome": Box(620, kind="pounds"),
@@ -358,7 +346,6 @@ class InputBundle:
                 "AdditionalRAndDForm": Box(657, kind="yesno"),
                 "RAndDExpenditureSME": Box(659, kind="pounds"),
                 "RandDEnhancedExpenditure": Box(660, kind="pounds"),
-                "CreativeEnhancedExpenditure": Box(665, kind="pounds"),
                 "RandDAndCreativeEnhancedExpenditure": Box(670, kind="pounds"),
                 "SMEclaimAsLargeCompany": Box(675, kind="pounds"),
                 "VaccineResearch": Box(680, kind="pounds"),
@@ -366,6 +353,14 @@ class InputBundle:
             "LandRemediationEnhancedExpenditure": Box(685, kind="pounds"),
             "AllowancesAndCharges": {
                 "AIACapitalAllowancesInc": Box(690, kind="pounds"),
+                "MachineryAndPlantSuperDeduction": {
+                    "BalancingCharges": Box(692, kind="pounds"),
+                    "CapitalAllowances": Box(691, kind="pounds"),
+                },
+                "MachineryAndPlantSpecialRateAllowance": {
+                    "BalancingCharges": Box(694, kind="pounds"),
+                    "CapitalAllowances": Box(693, kind="pounds"),
+                },
                 "MachineryAndPlantSpecialRatePool": {
                     "BalancingCharges": Box(695, kind="pounds"),
                     "CapitalAllowances": Box(700, kind="pounds"),
@@ -411,6 +406,14 @@ class InputBundle:
                     "BalancingCharges": Box(740, kind="pounds"),
                     "CapitalAllowances": Box(745, kind="pounds"),
                 },
+                "MachineryAndPlantSuperDeduction": {
+                    "BalancingCharges": Box(742, kind="pounds"),
+                    "CapitalAllowances": Box(741, kind="pounds"),
+                },
+                "MachineryAndPlantSpecialRateAllowance": {
+                    "BalancingCharges": Box(744, kind="pounds"),
+                    "CapitalAllowances": Box(743, kind="pounds"),
+                },
                 "EnterpriseZones": {
                     "BalancingCharges": Box(746, kind="pounds"),
                     "CapitalAllowances": Box(747, kind="pounds"),
@@ -433,6 +436,8 @@ class InputBundle:
                 "DesignatedEnvironmentallyFriendlyMachineryAndPlant": Box(765, kind="pounds"),
                 "MachineryAndPlantLongLife": Box(770, kind="pounds"),
                 "StructuresAndBuildings": Box(771, kind="pounds"),
+                "MachineryAndPlantSuperDeduction": Box(772, kind="pounds"),
+                "MachineryAndPlantSpecialRateAllowance": Box(773, kind="pounds"),
                 "OtherMachineryAndPlant": Box(775, kind="pounds"),
             },
             "LossesDeficitsAndExcess": {
@@ -467,19 +472,11 @@ class InputBundle:
                     },
                 }
             },
-            "NorthernIrelandInformation": {
-                "NIagainstUK": Box(856, kind="pounds"),
-                "NIagainstNI": Box(857, kind="pounds"),
-                "UKagainstNI": Box(858, kind="pounds"),
-            },
             "OverpaymentsAndRepayments": {
                 "OwnRepaymentsLowerLimit": Box(860, kind="pounds"),
                 "RepaymentsForThePeriodCoveredByThisReturn": {
                     "CorporationTax": Box(865, kind="money"),
                     "IncomeTax": Box(870, kind="money"),
-                    "RandDTaxCredit": Box(875, kind="money"),
-                    "RandDExpenditureCredit": Box(880, kind="money"),
-                    "CreativeCredit": Box(885, kind="money"),
                     "LandRemediationCredit": Box(890, kind="money"),
                     "PayableCapitalAllowancesFirstYearCredit": Box(895, kind="money"),
                 },
@@ -533,9 +530,6 @@ class InputBundle:
                     }
                 }
             },
-            "EnergyProfitsLevy": {
-                "EOGPLamounts": Box(986, kind="pounds"),
-            }
         }
 
         ctr = ET.Element(
@@ -543,8 +537,19 @@ class InputBundle:
             nsmap={"ct": ct_ns}
         )
 
+        # Don't silently lose a populated box when its XML field is absent.
+        # 980 is the local signing date; HMRC's declaration has no date field.
+        unmapped = {box for box, value in self.form_values["ct600"].items()
+                    if value is not None and value is not False}
+        unmapped.difference_update(calculated)
+        unmapped.difference_update((95, 435, 485, 980))
+        # Unused zero-filled financial-year rows have already been checked.
+        unmapped.difference_update(range(330, 426, 5))
+
         def add_to_tree(root, key, value):
             if isinstance(value, Box):
+                if not isinstance(value, Fixed):
+                    unmapped.discard(value.id)
                 if not value.present(self):
                     return
                 value = value.get(self)
@@ -564,6 +569,9 @@ class InputBundle:
 
         for key, value in mapping.items():
             add_to_tree(ctr, key, value)
+        if unmapped:
+            numbers = ", ".join(str(n) for n in sorted(unmapped))
+            raise BundleCreationError(f"Unsupported CT600 boxes: {numbers}")
 
         irenv = ET.Element(
             "{%s}%s" % (ct_ns, "IRenvelope"), nsmap={"ct": ct_ns}

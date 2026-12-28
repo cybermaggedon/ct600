@@ -464,6 +464,7 @@ class Computations:
             ),
             Definition(90, "Reason for not attaching accounts"),
             Definition(95, "CT600A - Loans and arrangements"),
+            Definition(96, "CT600P - Creative sector credits (unsupported; leave blank)"),
             Definition(100, "CT600B - Controlled foreign companies"),
             Definition(105, "CT600C - Group & consortium"),
             Definition(110, "CT600D - Insurance"),
@@ -599,13 +600,9 @@ class Computations:
             Definition(528, "Self-assessment of tax payable").set(
                 self.tax_payable()
             ),
-            Definition(530, "Research and Development credit")
-            #.set(
-#                self.sme_rnd_expenditure_deduction()
-            #)
-            ,
+            Definition(530, "R&D credit (CT600L unsupported; leave blank)"),
             Definition(535, "Not currently used"),
-            Definition(540, "Creative tax credit"),
+            Definition(540, "Creative tax credit (CT600P unsupported; leave blank)"),
             Definition(
                 545, "Total of R&D credit and creative tax credit"
             ),
@@ -736,9 +733,10 @@ class Computations:
             Definition(860, "Small Repayments"),
             Definition(865, "Repayment of Corporation Tax"),
             Definition(870, "Repayment of Income Tax"),
-            Definition(875, "Payable Research and Development Tax Credit"),
-            Definition(880, "Payable research and development expenditure credit"),
-            Definition(885, "Payable creative tax credit"),
+            Definition(875, "Payable R&D tax credit (CT600L unsupported; leave blank)"),
+            Definition(880, "Payable R&D expenditure credit (CT600L unsupported; leave blank)"),
+            Definition(885, "Payable creative tax credit (CT600P unsupported; leave blank)"),
+            Definition(886, "Payable AVEC/VGEC credit (CT600P unsupported; leave blank)"),
             Definition(890, "Payable land remediation or life assurance company tax credit"),
             Definition(895, "Payable capital allowances first-year tax credit"),
             Definition(900, "The following amount is to be surrendered"),

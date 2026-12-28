@@ -51,6 +51,9 @@ ct600:
   # CT600A - Loans and arrangements
   95: 
 
+  # CT600P - Creative sector credits (unsupported; leave blank)
+  96:
+
   # CT600B - Controlled foreign companies
   100: 
 
@@ -698,6 +701,9 @@ ct600:
 
   # Payable creative tax credit
   885: 
+
+  # Payable AVEC/VGEC credit (CT600P unsupported; leave blank)
+  886:
 
   # Payable land remediation or life assurance company tax credit
   890: 

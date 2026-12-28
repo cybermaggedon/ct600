@@ -5,6 +5,7 @@ import warnings
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from fractions import Fraction
 from math import ceil
 from time import strptime
 
@@ -15,6 +16,47 @@ _PENNY = Decimal('0.01')
 _MAX_POUNDS = 99999999999
 FY_PROFITS = {330: (335, 350, 365), 380: (385, 400, 415)}
 _NAME = re.compile(r'''[A-Za-z0-9 ,.()/&'"!%*_+:@<>?=;\-]{2,56}''')
+
+# CT600A is the only supplementary page we can populate. A page flag
+# alone never constitutes a claim. These amounts also require that page.
+_UNSUPPORTED_PAGES = {
+    96: ('P', (540, 541, 663, 665, 885, 886)),
+    100: ('B', (490,)),
+    105: ('C', (310, 312, 856, 857, 858)),
+    110: ('D', ()),
+    115: ('E', ()),
+    120: ('F', (200,)),
+    125: ('G', (8,)),
+    130: ('H', ()),
+    135: ('I', (320, 505, 585, 590)),
+    140: ('J', (65,)),
+    141: ('K', (527,)),
+    142: ('L', (530, 875, 880)),
+    143: ('M', ()),
+    144: ('N', (497,)),
+}
+
+
+def _check_supplements(form_values, main):
+    for flag, (letter, boxes) in _UNSUPPORTED_PAGES.items():
+        if main.get(flag):
+            fields = ', '.join(map(str, (flag, *boxes)))
+            raise BundleCreationError(f'CT600{letter} is not supported (boxes {fields})')
+        for box in boxes:
+            if main.get(box) is not None and not (box in (8, 65) and main[box] is False):
+                raise BundleCreationError(f'CT600{letter} is not supported (box {box} requires box {flag})')
+    if main.get(5) and not (main.get(6) or main.get(7)):
+        raise BundleCreationError('CT600G is required for these Northern Ireland entries')
+    if any(main.get(b) is not None for b in (325, 586)) and not main.get(5):
+        raise BundleCreationError('CT600 boxes 325 and 586 require box 5')
+    for first, second, required in ((691, 741, 772), (693, 743, 773)):
+        if (main.get(first) is not None or main.get(second) is not None) and main.get(required) is None:
+            raise BundleCreationError(f'CT600 boxes {first} and {second} require box {required}')
+    if main.get(618) and (main.get(616) or main.get(617)):
+        raise BundleCreationError('CT600 box 618 conflicts with boxes 616 and 617')
+    for name, values in form_values.items():
+        if name not in ('ct600', 'ct600a') and values:
+            raise BundleCreationError(f'Unsupported return section: {str(name).upper()}')
 
 
 def _date(value, box):
@@ -300,6 +342,62 @@ def _associated_companies(main, start, end):
     return period or first
 
 
+def _profit_totals(main):
+    """Use the whole pounds HMRC sees, including when a source has pence."""
+    totals = {}
+
+    def pounds(box):
+        if box in totals:
+            return totals[box]
+        value = main.get(box)
+        return 0 if value is None else int(_money(value, f'CT600 box {box}'))
+
+    def subtotal(box, sources, deductions=()):
+        if not any(b in totals or main.get(b) is not None for b in sources + deductions):
+            return
+        expected = sum(map(pounds, sources)) - sum(map(pounds, deductions))
+        if expected < 0 or (main.get(box) is not None and pounds(box) != expected):
+            raise BundleCreationError(f'CT600 box {box} must equal {expected} in whole pounds')
+        totals[box] = expected
+
+    subtotal(165, (155,), (160,))
+    subtotal(220, (210,), (215,))
+    subtotal(235, (165, 170, 175, 180, 185, 190, 195, 205, 220), (225, 230))
+    subtotal(295, (240, 245, 250, 255, 260, 263, 265, 275, 285, 290))
+    subtotal(300, (235,), (295,))
+    # 310 and 312 require CT600C and are rejected before this calculation.
+    subtotal(315, (300,), (305,))
+    if 315 not in totals:
+        totals[315] = pounds(315)
+    return totals
+
+
+def _profit_limits(main, year, days, fy_days, profits):
+    """Eligibility and maximum relief for this financial year's share.
+
+    Follow HMRC's MarginalRateComputation. Use unrounded day fractions
+    for the limits and augmented profits, not the rounded FY rows.
+    """
+    associates = main.get(326)
+    if associates is None:
+        # Split counts can only straddle 1 April 2023; this is the later FY.
+        associates = main[328]
+    augmented = profits + _pounds(main.get(620), 'CT600 box 620')
+    year_length = (date(year + 1, 4, 1) - date(year, 4, 1)).days
+    denominator = max(year_length, days) * (1 + associates)
+    annualised = augmented * denominator
+    if annualised <= 50000 * days:
+        return True, 0
+    if annualised >= 250000 * days:
+        return False, 0
+    # 3/200 × (adjusted upper limit − augmented profits) × N/A.
+    relief = Fraction(
+        3 * (250000 * days - annualised) * fy_days * profits,
+        200 * denominator * days * augmented,
+    )
+    return False, relief
+
+
 def _corporation_rates(main, year):
     """Applicable percentages for a financial year (HMRC F034 and F041)."""
     company = main[4]
@@ -318,15 +416,15 @@ def _corporation_rates(main, year):
     return rates
 
 
-def _financial_year_taxes(main, start, end):
+def _financial_year_taxes(main, start, end, profits):
     """Check whole-pound FY shares before combining each year's rated rows."""
     associated = _associated_companies(main, start, end)
     if not main.get(330):
-        if main.get(315) or associated or main.get(380) or main.get(435) or any(
+        if profits or associated or main.get(380) or main.get(435) or any(
             main.get(b) or main.get(b + 10) for rows in FY_PROFITS.values() for b in rows
         ):
             raise BundleCreationError('CT600 box 330 and a rated first-year row are required')
-        return {}
+        return {}, 0
 
     if main.get(435):
         if end >= date(2023, 4, 1) and not main.get(329):
@@ -338,16 +436,22 @@ def _financial_year_taxes(main, start, end):
     split = end > boundary
     days = (end - start).days + 1
     first_days = (min(end, boundary) - start).days + 1
-    profits = int(_money(main.get(315), 'CT600 box 315'))
     # HMRC rule 9198 rounds the first share half up. Assign the remainder
     # to the second year rather than independently rounding both shares.
     first_share = (profits * first_days + days // 2) // days
     taxes = {}
+    maximum_relief = 0
     for year, rows in FY_PROFITS.items():
         expected = first_share if year == 330 else profits - first_share
         applicable = year == 330 or split
         expected_year = first_year if year == 330 else first_year + 1
         rates = _corporation_rates(main, expected_year) if applicable else None
+        if applicable and expected_year >= 2023 and main.get(329):
+            count = first_days if year == 330 else days - first_days
+            small, relief = _profit_limits(main, expected_year, days, count, profits)
+            if not small:
+                rates.discard(19)
+            maximum_relief += relief
         year_profit = 0
         has_rows = False
         for box in rows:
@@ -390,12 +494,13 @@ def _financial_year_taxes(main, start, end):
             raise BundleCreationError(f'CT600 box {year} requires a rated row even for zero profit')
     if taxes and not any(box + 10 in taxes for box in FY_PROFITS[330]):
         raise BundleCreationError('CT600 financial year two requires financial year one')
-    return taxes
+    # Add the unrounded FY shares before rounding half up to the penny.
+    return taxes, int(maximum_relief * 100 + Fraction(1, 2))
 
 
 def _main_tax(main, start, end, payable=None):
-    """Resolve component totals before incorporating A80 into the self-assessment."""
-    totals = _financial_year_taxes(main, start, end)
+    profits = _profit_totals(main)
+    totals, relief_pence = _financial_year_taxes(main, start, end, profits[315])
 
     def amount(box):
         if box in totals:
@@ -417,14 +522,20 @@ def _main_tax(main, start, end, payable=None):
     # The sum of an empty schedule is zero. Never use an entered 430 as
     # the source of gross tax when there are no tax rows (HMRC 9214).
     subtotal(430, tuple(totals))
+    # The income subtotals must not contribute to the sum of the FY taxes.
+    totals.update(profits)
     gross = amount(430)
     relief = amount(435)
     if relief and relief >= gross:
         raise BundleCreationError('CT600 marginal relief in box 435 must be less than box 430')
+    if relief * 100 > relief_pence:
+        raise BundleCreationError(
+            f'CT600 box 435 exceeds the maximum marginal relief of £{relief_pence * _PENNY:.2f}'
+        )
     totals[440] = gross - relief
     _check(main, 440, totals[440], 'CT600 box ')
     subtotal(470, (445, 450, 465))
-    levies = (490, 495, 496, 497)
+    levies = (495, 496)
     if main.get(500) is not None or any(main.get(b) for b in levies):
         subtotal(500, levies)
     if any(main.get(b) is not None for b in (471, 472, 473, 474)):
@@ -433,7 +544,8 @@ def _main_tax(main, start, end, payable=None):
         if totals[471] < amount(472) + amount(473):
             raise BundleCreationError('CT600 box 471 cannot be less than boxes 472 and 473 combined')
     subtotal(526, (471, 474), (472, 473))
-    subtotal(545, (530, 540))
+    # All sources of 545 require unsupported CT600L or CT600P.
+    subtotal(545, ())
     subtotal(560, (550, 555))
 
     net = totals[440] - amount(470)
@@ -505,19 +617,11 @@ def prepare_ct600a(form_values, *, today=None):
     if today is None:
         today = datetime.now(timezone.utc).date()
     start, end = _return_period(main, today)
-    if (main.get(135) or form_values.get('ct600i')
-            or any(main.get(box) is not None for box in (320, 505, 585, 590))):
-        raise BundleCreationError(
-            'CT600I ring-fence trades (boxes 135, 320, 505, 585 and 590) are not supported'
-        )
-    if main.get(141) or main.get(527) is not None or form_values.get('ct600k'):
-        raise BundleCreationError('CT600K restitution tax (boxes 141 and 527) is not supported')
+    _check_supplements(form_values, main)
     if main.get(502) is not None or main.get(987) is not None:
         raise BundleCreationError('CT600 boxes 502 and 987 (Electricity Generator Levy) are not supported')
     if main.get(535) is not None:
         raise BundleCreationError('CT600 box 535 must be blank (HMRC rule 9141)')
-    if main.get(541) is not None:
-        raise BundleCreationError('CT600 box 541 (AVEC/VGEC) is not supported')
     page = form_values.get('ct600a')
     if page is not None and not isinstance(page, dict):
         raise BundleCreationError('ct600a must be a mapping of CT600A box numbers')

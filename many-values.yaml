@@ -15,7 +15,7 @@ ct600:
   5: true
   6: true
   7: true
-  8: true
+  8:
 
   # Start of return
   30: 2024-01-01
@@ -39,7 +39,7 @@ ct600:
   60: true
 
   # Notice of disclosable avoidance schemes
-  65: true
+  65:
 
   # Compensating adjustment claimed
   70: true
@@ -60,55 +60,55 @@ ct600:
   95: true
 
   # CT600B - Controlled foreign companies
-  100: true
+  100:
 
   # CT600C - Group & consortium
-  105: true
+  105:
 
   # CT600D - Insurance
-  110: true
+  110:
 
   # CT600E - CASCs
-  115: true
+  115:
 
   # CT600F - Tonnage tax
-  120: true
+  120:
 
   # CT600G - Northern Ireland
-  125: true
+  125:
 
   # CT600H - Cross-border royalties
-  130: true
+  130:
 
   # CT600I - Ring fence trades
   135:
 
   # CT600J - Tax avoidance schemes
-  140:  true
+  140:
 
   # CT600K - Restitution
   141:
 
   # CT600L - R&D
-  142:  true
+  142:
 
   # CT600M - Freeports
-  143:  true
+  143:
 
   # Total turnover from trade
-  145: 11218.23
+  145: 2000000.23
 
   # Banks and other financial concerns
   150: 
 
   # Trading profits
-  155: 748.23
+  155: 1355706.23
 
   # Trading losses brought forward against profits
   160: 103951
 
   # Net trading profits
-  165: 748.23
+  165: 1251755.23
 
   # Bank, building society or other interest, and profits from non-trading loan
   # relationships
@@ -134,13 +134,13 @@ ct600:
   195: 103951
 
   # Tonnage Tax profits
-  200: 103951
+  200:
 
   # Income not falling under any other heading
   205: 103951
 
   # Gross chargeable gains
-  210: 103951
+  210: 207902
 
   # Allowable losses including losses brought forward
   215: 103951
@@ -157,7 +157,7 @@ ct600:
   230: 103951
 
   # Profits before other deductions and reliefs
-  235: 748.23
+  235: 1875461.23
 
   # Losses on unquoted shares
   240: 103951
@@ -196,19 +196,19 @@ ct600:
   290: 103951
 
   # Total of deductions and reliefs
-  295: 103951
+  295: 1039510
 
   # Profits before qualifying donations and group relief
-  300: 748.23
+  300: 835951.23
 
   # Qualifying donations
   305: 103951
 
   # Group relief
-  310: 103951
+  310:
 
   # Group relief for carried forward losses
-  312: 103951
+  312:
 
   # Profits chargeable to Corporation Tax
   315: 732000
@@ -333,10 +333,10 @@ ct600:
   485:
 
   # CFC tax payable
-  490: 400000.00
+  490:
 
   # Bank Levy payable
-  495: 400000.00
+  495: 800000.00
 
   # Bank surcharge payable
   496: 441224.14
@@ -370,31 +370,31 @@ ct600:
   528: 2482590.40
 
   # Research and Development credit
-  530: 1000000.00
+  530:
 
   # Not currently used
   535:
 
   # Creative tax credit
-  540: 241224.14
+  540:
 
   # Total of R&D credit and creative tax credit
-  545: 1241224.14
+  545:
 
   # Land remediation tax credit
-  550: 1000000.00
+  550: 2241224.14
 
   # Life assurance company tax credit
   555: 241224.14
 
   # Total land remediation and life assurance company tax credit
-  560: 1241224.14
+  560: 2482448.28
 
   # Capital allowances first-year tax credit
   565:
 
   # Surplus Research and Development credits or creative tax credit payable
-  570: 0.00
+  570:
 
   # Land remediation or life assurance company tax credit payable
   575: 1241082.02
@@ -434,7 +434,7 @@ ct600:
   617: true
 
   # Export: No — neither
-  618: true
+  618:
 
   # Franked investment income/exempt ABGH distributions
   620: 1241224.14
@@ -468,13 +468,13 @@ ct600:
   650: True
 
   # Put an X in box 655 if the claim is made by a large company
-  655: true
+  655:
 
   # R&D enhanced expenditure
   660: 465.23
 
   # Creative enhanced expenditure
-  665: 12412412
+  665:
 
   # R&D and creative enhanced expenditure
   670: 465.23
@@ -685,15 +685,15 @@ ct600:
 
   # Amount of group relief claimed which relates to NI trading losses used
   # against rest of UK/mainstream profits
-  856: 91231244.84
+  856:
 
   # Amount of group relief claimed which relates to NI trading losses used
   # against NI trading profits
-  857: 91231244.84
+  857:
 
   # Amount of group relief claimed which relates to rest of UK/mainstream
   # losses used against NI trading profits
-  858: 91231244.84
+  858:
 
   # Small Repayments
   860: 91231244.84
@@ -705,13 +705,13 @@ ct600:
   870:
 
   # Payable Research and Development Tax Credit
-  875: 91231244.84
+  875:
 
   # Payable research and development expenditure credit
-  880: 91231244.84
+  880:
 
   # Payable creative tax credit
-  885: 91231244.84
+  885:
 
   # Payable land remediation or life assurance company tax credit
   890: 1241082.02
@@ -747,10 +747,10 @@ ct600:
   940: 092124/412/4/4145!
 
   # enter your status, for example company secretary or authorised agent
-  945: Director of Stuff
+  945:
 
   # enter the name of your company
-  950: Clumbayah
+  950:
 
   # enter the name of the nominated person
   955: Bernard Simpkins
@@ -765,7 +765,7 @@ ct600:
   965: 12414/a//a
 
   # enter your name
-  970: Bunches of The Same
+  970:
 
   # Name
   975: Bunch McGochlan
