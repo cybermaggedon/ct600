@@ -231,6 +231,12 @@ class CT600CLI:
                 print(f"  {definition.box}: {definition.value}")
         
         print("""
+# Optional local checks; copy any applicable amounts from your computations.
+# loss_relief:
+#   deductions_allowance:  # company allocation for this period, in whole pounds
+#   management_expenses:   # brought-forward amount included in box 245
+#   uk_dividends:          # qualifying taxable dividends included in box 205
+
 # Optional CT600A (box 95). Leave blank if not applicable.
 ct600a:
   # A5: any loans repaid, released or written off within the period? true/false

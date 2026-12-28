@@ -79,7 +79,7 @@ def _validate(doc, validators):
         330: 2023, 335: 16700, 340: 25, 380: 2024, 385: 16700, 390: 19, 435: 999.50,
     }, False, '6348.50', id='one-marginal-one-small'),
     pytest.param(10000, {
-        326: 0, 329: True, 340: 19, 170: 500, 210: 600, 215: 100, 225: 600, 230: 400,
+        326: 0, 329: True, 340: 19, 170: 600, 210: 500, 215: 100, 225: 600, 230: 400,
     }, False, '1900.00', id='non-trading-income-fully-offset'),
     pytest.param(10000, {
         326: 0, 329: True, 340: 19, 155: 11000, 165: 11000, 235: 11000, 275: 1000, 280: True,
@@ -110,6 +110,19 @@ def _validate(doc, validators):
     }, False, '1900.00', id='current-deficit-set-off'),
     pytest.param(0, {692: 50, 742: 25, 693: 100, 743: 75, 773: 350}, False, '0.00',
                  id='disposals-after-super-deduction-expiry'),
+    pytest.param(365000, {
+        4: 5, 30: '2022-10-01', 35: '2023-09-30', 326: 0, 329: True,
+        330: 2022, 335: 54600, 340: 19, 350: 127400, 355: 20,
+        380: 2023, 385: 54900, 390: 25, 400: 128100, 405: 20, 435: 1051.50,
+    }, False, '74147.50', id='insurance-transition'),
+    pytest.param(50001, {
+        30: '2024-10-01', 35: '2025-09-30', 326: 0, 329: True,
+        330: 2024, 335: 24932, 380: 2025, 385: 25069, 390: 25, 435: 2999.98,
+    }, False, '9500.27', id='round-each-financial-year'),
+    pytest.param(5000000, {
+        145: 15000000, 155: 15000000, 165: 15000000, 235: 15000000,
+        285: 10000000, 326: 0, 630: True,
+    }, False, '1250000.00', id='restricted-trading-losses'),
 ])
 def test_return_rules(profit, boxes, loan, tax, test_config, validators):
     main = {

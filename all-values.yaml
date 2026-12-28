@@ -115,17 +115,17 @@ ct600:
 
   # Bank, building society or other interest, and profits from non-trading loan
   # relationships
-  170: 103951
+  170:
 
   # Box 170 net of carrying back deficit
-  172: true
+  172:
 
   # Annual payments not otherwise charged to Corporation Tax and from which
   # Income Tax has not been deducted
   175: 103951
 
   # Non-exempt dividends or distributions from non-UK resident companies
-  180: 103951
+  180: 207902
 
   # Income from which Income Tax has been deducted
   185: 103951
@@ -806,6 +806,9 @@ ct600:
 
   # Status
   985: Director of Ops
+
+loss_relief:
+  deductions_allowance: 1000000
 
 ct600a:
   5: true

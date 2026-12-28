@@ -135,9 +135,13 @@ ct600a:
   qualifying donations in 305. The generator fills missing subtotals
   from their income and deduction entries, and rejects conflicting
   figures. Box 295 is the sum of the itemised deductions, not an extra
-  deduction. Boxes 225 and 230 share the available non-trading income.
-  Box 260 can use some or all of this period's deficit in 795. Use
-  263 for deficits carried forward from earlier periods.
+  deduction. Enter the single net loan relationship result: profit in
+  170 or deficit in 795, not both. Box 225 can use only [qualifying
+  trade-related interest and dividends](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm04250)
+  from 170 and 180, not property income or gains. Identify any qualifying
+  UK dividends included in 205 separately (see below). Box 230 can use
+  the non-trading profits remaining after 225. Box 260 can use some or
+  all of this period's deficit in 795. Use 263 for earlier deficits.
   A trading loss in 275 cannot exceed the loss in 780 unless 280 is
   ticked for a carry-back from a later period.
 * A positive box 315 requires a financial-year breakdown. Enter
@@ -163,13 +167,16 @@ ct600a:
   rate. With 329 ticked, the generator checks each financial year's
   eligibility using taxable profits plus exempt distributions (620).
   One share may qualify for 19% and another for marginal relief. Enter
-  the full relief due in box 435, rounded once to the penny after adding
-  both years' relief. Leave it blank if no relief is due.
+  the full relief due in box 435: round each year's relief to the nearest
+  penny before adding them, as in [HMRC's calculator](https://github.com/hmrc/marginal-relief-calculator-frontend/blob/de14666fac619c3c977f9a77efadc19b36195cf6/app/models/calculator/CalculatorResult.scala).
+  Leave it blank if no relief is due.
   The annual £50,000 and £250,000 limits are reduced for associated
   companies and short periods. Without financial-year rows, gross tax
   is zero. For insurance companies (type 5), report the policyholders'
   share separately at 20%. It remains taxable but is [excluded from both
   profit measures for relief](https://www.legislation.gov.uk/ukpga/2012/14/section/102).
+  Split the ordinary profits by days as well as the total in 315. The
+  balance in each year is the policyholders' share.
 * Leave Northern Ireland fields blank. The generator uses [HMRC's live
   v1.994 allowance rules](https://www.gov.uk/government/publications/corporation-tax-technical-specifications-ct600-rim-artefacts).
   It checks the period end (35) against each allowance's opening date
@@ -191,8 +198,41 @@ ct600a:
 * Quoted and unquoted decimal box keys, including `+515`, mean the same
   thing. Duplicate keys are rejected in both YAML and JSON.
 
+### Carried-forward losses
+
+For profits from 1 April 2017, [the standard restriction](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05010)
+allows up to £5 million per 12 months, plus half of the qualifying
+profits above that allowance. The allowance is shared across claims,
+reduced for short periods and shared between group members. Brought-
+forward capital losses are included from 1 April 2020.
+
+If applicable, supply the following alongside `ct600:` in whole pounds:
+
+```yaml
+loss_relief:
+  deductions_allowance: 1000000  # this company's allocation, not the group total
+  management_expenses: 20000     # brought-forward part of 245
+  uk_dividends: 500              # qualifying trade-related dividends within 205
+```
+
+These are local cross-checks; they are not extra CT600 boxes. Without
+an allocation the check uses the standalone statutory ceiling. When
+60 or 635 indicates group membership, enter the actual allowance (zero
+if none) when claiming carried-forward relief. Enter the carried-forward
+part of box 245, or zero if it is all current expenditure, when the
+combined amounts could exceed the allowance. The generator checks whether
+the claims fit within a shared allowance, not whether a group's
+allocation statement or your underlying losses are correct. Include the
+[allowance and its allocation](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05230)
+in the tax computations.
+
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.
+
+Run `python -m pytest -q tests/unit/test_ct600a.py -k hmrc_scala` to replay
+the 1,452 calculator comparisons without installing Scala. The fixture
+records the source revision and each year's rate and relief; `fy1_profit`
+is the whole-pound CT600 allocation, not the calculator's unrounded profit.
 
 To run the offline return contract tests against an [HMRC CT600 V3 RIM
 archive](https://www.gov.uk/government/publications/corporation-tax-technical-specifications-ct600-rim-artefacts),

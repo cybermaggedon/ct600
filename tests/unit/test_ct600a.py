@@ -1,7 +1,9 @@
 """CT600A supplementary page and its effect on the main return."""
 
+import csv
 import json
 from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -1300,15 +1302,15 @@ def test_carried_losses_cannot_consume_trading_profits(forms, box):
 
 def test_loss_claims_share_net_non_trading_profits(forms, test_config, schema):
     main = forms['ct600']
-    main.update({170: 100, 190: 400, 210: 700, 215: 200, 225: 600, 230: 400})
+    main.update({170: 100, 180: 500, 190: 100, 210: 500, 215: 200, 225: 600, 230: 400})
     ctr = render(forms, test_config, schema)
     assert ctr.findtext('.//ct:ProfitsBeforeOtherDeductions', namespaces=NS) == '10000.00'
     # Keep taxable profits at £10,000 even if an unsupported £1 is used.
     main.update({155: 10001, 165: 10001, 230: 401})
     with pytest.raises(BundleCreationError, match='box 230.*£400'):
         render(forms, test_config, schema)
-    main.update({225: 1001, 230: 0})
-    with pytest.raises(BundleCreationError, match='box 225.*£1000'):
+    main.update({225: 601, 230: 400})
+    with pytest.raises(BundleCreationError, match='box 225.*£600'):
         render(forms, test_config, schema)
 
 
@@ -1519,3 +1521,242 @@ def test_post_expiry_disposals_and_special_rate_allowances_remain_reportable(for
                      namespaces=NS) == ['50.00', '25.00']
     assert ctr.xpath('.//ct:MachineryAndPlantSpecialRateAllowance/ct:CapitalAllowances/text()',
                      namespaces=NS) == ['100.00', '75.00']
+
+
+@pytest.mark.parametrize('loan', [False, True])
+def test_insurance_ordinary_profits_cannot_be_shifted_into_lower_rate_year(forms, test_config, schema, loan):
+    if loan:
+        forms['ct600a'][25][0]['date'] = '2024-05-01'
+    else:
+        del forms['ct600a']
+    set_profit(forms, 365000)
+    main = forms['ct600']
+    # The overall £182k / £183k split is correct in both returns. Moving
+    # £54,900 out of the 25% year must not save £3,294 of tax.
+    main.update({
+        4: 5, 30: '2022-10-01', 35: '2023-09-30',
+        330: 2022, 335: 109500, 340: 19, 350: 72500, 355: 20,
+        380: 2023, 385: 183000, 390: 20, 435: 1051.50, 440: 70853.50, 475: 70853.50,
+    })
+    with pytest.raises(BundleCreationError, match='54600.*ordinary profits'):
+        render(forms, test_config, schema)
+    main.update({335: 54600, 350: 127400, 385: 128100, 400: 54900, 405: 25,
+                 440: 74147.50, 475: 74147.50})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '74147.50'
+
+
+def _calculator_vectors():
+    path = Path(__file__).resolve().parents[1] / 'fixtures' / 'hmrc-marginal-relief.csv'
+    with path.open(newline='') as source:
+        next(source)  # Source commit
+        for row in csv.DictReader(source):
+            label = '-'.join(row[key] for key in ('start', 'end', 'profit', 'distributions', 'associates'))
+            yield pytest.param(row, id=label)
+
+
+@pytest.mark.parametrize('row', _calculator_vectors())
+def test_hmrc_scala_calculator_results(row):
+    """Replay the published calculator's independent, rounded FY outputs."""
+    start = date(*map(int, row['start'].split('-')))
+    year = start.year - (start.month < 4)
+    profit = int(row['profit'])
+    first = int(row['fy1_profit'])
+    second = profit - first
+    rate1 = int(row['rate1'])
+    rate2 = int(row['rate2'] or 0)
+    relief = Decimal(row['relief1']) + Decimal(row['relief2'] or '0')
+    net = Decimal(first * rate1 + second * rate2) / 100 - relief
+    main = {
+        1: 'Example Ltd', 3: '8596148860', 4: 0, 30: start, 35: row['end'], 80: True,
+        145: profit, 155: profit, 315: profit, 326: int(row['associates']), 329: True,
+        330: year, 335: first, 340: rate1, 435: relief, 475: net,
+        620: int(row['distributions']), 975: 'Alex Jones', 985: 'Director',
+    }
+    if rate2:
+        main.update({380: year + 1, 385: second, 390: rate2})
+    tree = InputBundle(b'', b'', {'ct600': main}, {}, {}).get_return(today=AS_OF)
+    reported = tree.findtext('.//ct:MarginalReliefForRingFenceTrades', namespaces=NS)
+    assert (reported or '0.00') == f'{relief:.2f}'
+    assert tree.findtext('.//' + CALC + 'ct:TaxPayable', namespaces=NS) == f'{net:.2f}'
+
+
+@pytest.mark.parametrize(('start', 'end', 'year', 'profit', 'first', 'dividends', 'associates',
+                          'due', 'incorrect', 'net'), [
+    # HMRC marginal-relief-calculator-frontend de14666, DualResult.roundValsUp.
+    # The first two cases move in opposite directions vs rounding the sum.
+    ('2024-10-01', '2025-09-30', 2024, 50001, 24932, 0, 0, 2999.98, 2999.99, '9500.27'),
+    ('2023-09-01', '2024-08-31', 2023, 97999, 57032, 2000, 0, 2205.02, 2205.01, '22294.73'),
+    # DECIMAL128 intermediate division matters at exact half-penny boundaries.
+    ('2023-12-01', '2024-07-31', 2023, 27146, 13573, 0, 1, 844.52, 844.53, '5941.98'),
+    ('2023-12-01', '2024-07-31', 2023, 54750, 27375, 0, 1, 430.46, 430.47, '13257.04'),
+])
+def test_marginal_relief_rounds_each_year_like_hmrc(
+    forms, test_config, schema, start, end, year, profit, first, dividends, associates, due, incorrect, net
+):
+    del forms['ct600a']
+    set_profit(forms, profit)
+    main = forms['ct600']
+    main.update({30: start, 35: end, 326: associates, 330: year, 335: first, 340: 25,
+                 380: year + 1, 385: profit - first, 390: 25, 435: due, 475: float(net), 620: dividends})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == net
+    main[435] = incorrect
+    with pytest.raises(BundleCreationError, match='435 must equal'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize('source', [175, 185, 190, 195, 205, 210])
+def test_box_225_cannot_shelter_unrelated_income_or_gains(nil_forms, source, test_config, schema):
+    nil_forms['ct600'].update({source: 365000, 225: 365000})
+    with pytest.raises(BundleCreationError, match='225.*interest and dividends'):
+        prepare_ct600a(nil_forms, today=AS_OF)
+    if source == 210:
+        del nil_forms['ct600a']
+        nil_forms['ct600'].update({225: None, 235: 365000, 300: 365000, 315: 365000, 330: 2023,
+                                   335: 365000, 340: 25, 475: 91250})
+        ctr = render(nil_forms, test_config, schema)
+        assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '91250.00'
+
+
+def test_box_225_only_uses_declared_dividends_from_other_income(forms, test_config, schema):
+    forms['ct600'].update({205: 1000, 225: 300, 230: 700})
+    forms['loss_relief'] = {'uk_dividends': 300}
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('.//ct:ProfitsBeforeOtherDeductions', namespaces=NS) == '10000.00'
+    for dividends in (299, 1001):
+        forms['loss_relief']['uk_dividends'] = dividends
+        with pytest.raises(BundleCreationError, match='225|205'):
+            prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize(('profit', 'deficit'), [(1, 1), (100, 1000), (0.01, 1), (1, 0.01)])
+def test_net_non_trading_result_cannot_have_both_signs(forms, profit, deficit):
+    forms['ct600'].update({170: profit, 795: deficit, 225: int(profit)})
+    with pytest.raises(BundleCreationError, match='170 and 795'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize(('profit', 'deficit'), [(0, 1000), (1000, 0), (0, 0)])
+def test_zero_is_not_a_conflicting_loan_result(forms, test_config, schema, profit, deficit):
+    forms['ct600'].update({170: profit, 795: deficit, 225: profit})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '1900.00'
+
+
+@pytest.mark.parametrize(('income', 'claim'), [
+    (155, 160), (170, 225), (170, 230), (155, 263), (155, 285), (210, 215),
+])
+def test_carried_forward_losses_restricted_before_calculating_tax(forms, test_config, schema, income, claim):
+    del forms['ct600a']
+    main = forms['ct600']
+    main.update({155: None, 165: None, 315: 0, 326: None, 329: None, 330: None,
+                 335: None, 340: None, 440: 0, 475: 0, income: 15000000, claim: 15000000})
+    with pytest.raises(BundleCreationError, match='10,000,000.*deduction limit'):
+        render(forms, test_config, schema)
+    main.update({claim: 10000000, 315: 5000000, 330: 2023, 335: 5000000,
+                 340: 25, 440: 1250000, 475: 1250000})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '1250000.00'
+    main.update({claim: 10000001, 315: 4999999})
+    with pytest.raises(BundleCreationError, match='deduction limit'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_shared_ceiling_after_in_year_relief_and_streamed_losses(forms, test_config, schema):
+    # HMRC CTM05270: £25m after current capital losses, £1m current
+    # deficit, £14.5m maximum including £13m of streamed losses.
+    del forms['ct600a']
+    forms['ct600'].update({
+        30: '2024-04-01', 35: '2025-03-31', 155: 12000000, 160: 6000000, 165: 6000000,
+        190: 4000000, 210: 10000000, 215: 7000000, 825: 1000000,
+        230: 1000000, 260: 1000000, 795: 1000000, 263: 500000, 285: 1000000,
+        315: 9500000, 329: None, 330: 2024, 335: 9500000, 340: 25, 440: None, 475: 2375000,
+    })
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('.//ct:ChargeableProfits', namespaces=NS) == '9500000.00'
+    forms['ct600'].update({285: 1000001, 315: 9499999, 335: 9499999, 475: 2374999.75})
+    with pytest.raises(BundleCreationError, match='14,500,000'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_streams_cannot_each_spend_the_same_deductions_allowance(forms):
+    del forms['ct600a']
+    # Property income leaves capacity overall, but each of the other
+    # streams would require £4m of the same £5m allowance.
+    forms['ct600'].update({155: 8000000, 160: 6000000, 165: 2000000, 190: 10000000,
+                           210: 8000000, 215: 6000000, 315: 14000000, 329: None,
+                           335: 14000000, 340: 25, 440: None, 475: 3500000})
+    with pytest.raises(BundleCreationError, match='shared'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_group_deductions_allowance_and_short_period_limit(forms):
+    del forms['ct600a']
+    main = forms['ct600']
+    main.update({30: '2025-04-01', 35: '2025-09-29', 60: True, 155: 15000000, 165: 15000000,
+                 285: 8000000, 315: 7000000, 329: None, 330: 2025, 335: 7000000,
+                 340: 25, 440: None, 475: 1750000})
+    with pytest.raises(BundleCreationError, match='group allocation'):
+        prepare_ct600a(forms, today=AS_OF)
+    forms['loss_relief'] = {'deductions_allowance': 1000000}
+    assert prepare_ct600a(forms, today=AS_OF)[1][525] == '1750000.00'
+    forms['loss_relief']['deductions_allowance'] = 0
+    with pytest.raises(BundleCreationError, match='7,500,000'):
+        prepare_ct600a(forms, today=AS_OF)
+    forms['loss_relief']['deductions_allowance'] = 5000000
+    with pytest.raises(BundleCreationError, match='allowance cannot exceed'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_short_period_receives_only_proportional_deductions_allowance(forms):
+    # 73 days: £1m allowance and half of the other £14m.
+    del forms['ct600a']
+    main = forms['ct600']
+    main.update({30: '2025-04-01', 35: '2025-06-12', 155: 15000000, 165: 15000000,
+                 285: 8000000, 315: 7000000, 329: None, 330: 2025, 335: 7000000,
+                 340: 25, 440: None, 475: 1750000})
+    assert prepare_ct600a(forms, today=AS_OF)[1][525] == '1750000.00'
+    main.update({285: 8000001, 315: 6999999, 335: 6999999, 475: 1749999.75})
+    with pytest.raises(BundleCreationError, match='8,000,000'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize(('claim', 'arising'), [(215, 825), (250, 805), (265, 830)])
+def test_in_year_losses_are_not_restricted_as_brought_forward(nil_forms, claim, arising):
+    main = nil_forms['ct600']
+    if claim == 215:
+        main[210] = 15000000
+    else:
+        main.update({155: 15000000, 165: 15000000, 235: 15000000})
+    main.update({claim: 15000000, arising: 15000000})
+    assert prepare_ct600a(nil_forms, today=AS_OF)[1][525] == '675.00'
+    main[arising] = 0
+    with pytest.raises(BundleCreationError, match='10,000,000'):
+        prepare_ct600a(nil_forms, today=AS_OF)
+
+
+def test_management_expenses_split_required_when_it_changes_the_limit(nil_forms):
+    nil_forms['ct600'].update({155: 15000000, 165: 15000000, 235: 15000000, 245: 15000000})
+    with pytest.raises(BundleCreationError, match='management_expenses'):
+        prepare_ct600a(nil_forms, today=AS_OF)
+    nil_forms['loss_relief'] = {'management_expenses': 0}
+    assert prepare_ct600a(nil_forms, today=AS_OF)[1][525] == '675.00'
+    nil_forms['loss_relief']['management_expenses'] = 15000000
+    with pytest.raises(BundleCreationError, match='10,000,000'):
+        prepare_ct600a(nil_forms, today=AS_OF)
+
+
+def test_earlier_periods_observe_start_dates_of_restrictions(nil_forms):
+    del nil_forms['ct600a']
+    main = nil_forms['ct600']
+    main.update({30: '2016-04-01', 35: '2017-03-31', 155: 15000000, 160: 15000000})
+    assert prepare_ct600a(nil_forms, today=AS_OF)[1][525] == '0.00'
+    main.update({30: '2017-04-01', 35: '2018-03-31'})
+    with pytest.raises(BundleCreationError, match='10,000,000'):
+        prepare_ct600a(nil_forms, today=AS_OF)
+    main.update({30: '2019-04-01', 35: '2020-03-31', 155: 0, 160: None, 210: 15000000, 215: 15000000})
+    assert prepare_ct600a(nil_forms, today=AS_OF)[1][525] == '0.00'
+    main.update({30: '2020-04-01', 35: '2021-03-31'})
+    with pytest.raises(BundleCreationError, match='10,000,000'):
+        prepare_ct600a(nil_forms, today=AS_OF)

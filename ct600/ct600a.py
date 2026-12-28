@@ -4,15 +4,23 @@ import re
 import warnings
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from fractions import Fraction
+from decimal import (
+    ROUND_HALF_EVEN,
+    ROUND_HALF_UP,
+    Context,
+    Decimal,
+    InvalidOperation,
+    localcontext,
+)
 from math import ceil
 from time import strptime
 
 from .exceptions import BundleCreationError
 from .file_operations import normalize_form_values
+from .losses import check_losses
 
 _PENNY = Decimal('0.01')
+_CALCULATOR_CONTEXT = Context(prec=34, rounding=ROUND_HALF_EVEN)  # Scala BigDecimal (DECIMAL128)
 _MAX_POUNDS = 99999999999
 FY_PROFITS = {330: (335, 350, 365), 380: (385, 400, 415)}
 _NAME = re.compile(r'''[A-Za-z0-9 ,.()/&'"!%*_+:@<>?=;\-]{2,56}''')
@@ -86,7 +94,7 @@ def _check_supplements(form_values, main):
     if main.get(618) and (main.get(616) or main.get(617)):
         raise BundleCreationError('CT600 box 618 conflicts with boxes 616 and 617')
     for name, values in form_values.items():
-        if name not in ('ct600', 'ct600a') and values:
+        if name not in ('ct600', 'ct600a', 'loss_relief') and values:
             raise BundleCreationError(f'Unsupported return section: {str(name).upper()}')
 
 
@@ -373,7 +381,7 @@ def _associated_companies(main, start, end):
     return period or first
 
 
-def _profit_totals(main):
+def _profit_totals(main, start, end, loss_relief):
     """Use the whole pounds HMRC sees, including when a source has pence."""
     totals = {}
 
@@ -398,18 +406,13 @@ def _profit_totals(main):
     subtotal(165, (155,), (160,))
     subtotal(220, (210,), (215,))
 
-    # Trading profits (165) cannot fund either of these carried losses.
-    # Tonnage tax (200) is excluded because CT600F is unsupported.
+    # CTA 2009 s301: non-trading loan relationships have one net result.
+    # Check before truncating to the whole pounds sent on the form.
+    if (main.get(170) and main.get(795)
+            and _money(main[170], 'CT600 box 170') and _money(main[795], 'CT600 box 795')):
+        raise BundleCreationError('CT600 boxes 170 and 795 cannot both report a positive amount')
+    # Box 200 is excluded because CT600F is unsupported.
     non_trading = (170, 175, 180, 185, 190, 195, 205, 220)
-    if main.get(225) or main.get(230):
-        available = sum(map(pounds, non_trading))
-        for box in (225, 230):
-            claim = pounds(box)
-            if claim > available:
-                raise BundleCreationError(
-                    f'CT600 box {box} exceeds the remaining non-trading profits of £{available}'
-                )
-            available -= claim
     subtotal(235, (165, *non_trading), (225, 230))
 
     # Box 263 is carried forward. Only 260 draws on this period's deficit.
@@ -429,33 +432,38 @@ def _profit_totals(main):
     # 310 and 312 require CT600C and are rejected before this calculation.
     subtotal(315, (300,), (305,))
     totals.setdefault(315, 0)
+    if loss_relief is not None or any(main.get(b) for b in (160, 215, 225, 230, 245, 250, 263, 265, 285)):
+        check_losses(main, pounds, start, end, loss_relief)
     return totals
 
 
 def _profit_limits(main, year, days, fy_days, profits):
-    """Eligibility and relief due for this financial year's share.
+    """Return small-profits eligibility and relief in pence for one FY.
 
-    Follow HMRC's MarginalRateComputation. Use unrounded day fractions
-    for the limits and augmented profits, not the rounded FY rows.
+    Preserve the order of HMRC's Scala MarginalRateComputation, including
+    the intermediate DECIMAL128 ratios. Reassociating the formula can change
+    which way a half-penny rounds.
     """
     associates = main.get(326)
     if associates is None:
         # Split counts can only straddle 1 April 2023; this is the later FY.
         associates = main[328]
-    augmented = profits + _pounds(main.get(620), 'CT600 box 620')
-    year_length = (date(year + 1, 4, 1) - date(year, 4, 1)).days
-    denominator = max(year_length, days) * (1 + associates)
-    annualised = augmented * denominator
+    distributions = _pounds(main.get(620), 'CT600 box 620')
+    augmented = profits + distributions
+    year_length = max(days, (date(year + 1, 4, 1) - date(year, 4, 1)).days)
+    companies = 1 + associates
+    annualised = augmented * year_length * companies
     if annualised <= 50000 * days:
         return True, 0
     if annualised >= 250000 * days:
         return False, 0
-    # 3/200 × (adjusted upper limit − augmented profits) × N/A.
-    relief = Fraction(
-        3 * (250000 * days - annualised) * fy_days * profits,
-        200 * denominator * days * augmented,
-    )
-    return False, relief
+    with localcontext(_CALCULATOR_CONTEXT):
+        share = Decimal(fy_days) / days
+        adjusted_profit = profits * share
+        adjusted_augmented = adjusted_profit + distributions * share
+        upper = 250000 * (Decimal(fy_days) / year_length) / companies
+        relief = Decimal('0.015') * (upper - adjusted_augmented) * (adjusted_profit / adjusted_augmented)
+        return False, int(relief.quantize(_PENNY, rounding=ROUND_HALF_UP) * 100)
 
 
 def _corporation_rates(company, year, small):
@@ -471,6 +479,11 @@ def _corporation_rates(company, year, small):
     if company == 5:
         rates.add(20)  # Insurance policyholders' share, not ordinary trading profits.
     return rates
+
+
+def _first_share(amount, first_days, days):
+    """HMRC 9198: round the first year's share half up, assign the remainder to FY2."""
+    return (amount * first_days + days // 2) // days
 
 
 def _financial_year_taxes(main, start, end, profits):
@@ -493,13 +506,12 @@ def _financial_year_taxes(main, start, end, profits):
     split = end > boundary
     days = (end - start).days + 1
     first_days = (min(end, boundary) - start).days + 1
-    # HMRC rule 9198 rounds the first share half up. Assign the remainder
-    # to the second year rather than independently rounding both shares.
-    first_share = (profits * first_days + days // 2) // days
+    first_share = _first_share(profits, first_days, days)
     # FA 2012 s102(5) excludes the policyholders' share from both N and A.
     # It remains in box 315 and is taxed at its own rate. Read both years'
     # shares before testing the limits for either year.
     relief_profits = profits
+    first_ordinary = first_share
     years = []
     for year, rows in FY_PROFITS.items():
         expected = first_share if year == 330 else profits - first_share
@@ -529,6 +541,8 @@ def _financial_year_taxes(main, start, end, profits):
                 )
             if main[4] == 5 and percentage == 20:
                 relief_profits -= profit
+                if year == 330:
+                    first_ordinary -= profit
             year_profit += profit
             details.append((box, profit, percentage))
         if year_profit != expected:
@@ -543,13 +557,24 @@ def _financial_year_taxes(main, start, end, profits):
     if years and years[0][0] != first_year:
         raise BundleCreationError('CT600 financial year two requires financial year one')
 
+    # From FY2017 the policyholder rate is distinguishable from the main
+    # rate. Apportion ordinary profits independently, leaving any whole-
+    # pound rounding residue in the policyholders' share of each FY.
+    if split and first_year >= 2017 and main[4] == 5:
+        expected = _first_share(relief_profits, first_days, days)
+        if first_ordinary != expected:
+            raise BundleCreationError(
+                f'CT600 insurance: expected £{expected} of ordinary profits in FY {first_year} '
+                f'for {first_days}/{days} days, got £{first_ordinary}'
+            )
+
     taxes = {}
-    relief_due = 0
+    relief_pence = 0
     for year, count, details in years:
         small = False
         if year >= 2023 and main.get(329):
             small, relief = _profit_limits(main, year, days, count, relief_profits)
-            relief_due += relief
+            relief_pence += relief
         rates = _corporation_rates(main[4], year, small)
         for box, profit, percentage in details:
             rate_box, tax_box = box + 5, box + 10
@@ -562,12 +587,11 @@ def _financial_year_taxes(main, start, end, profits):
             tax = _at_rate(profit, percentage / 100)
             _check(main, tax_box, tax, 'CT600 box ')
             taxes[tax_box] = tax
-    # Add the unrounded FY shares before rounding half up to the penny.
-    return taxes, int(relief_due * 100 + Fraction(1, 2))
+    return taxes, relief_pence
 
 
-def _main_tax(main, start, end, payable=None):
-    profits = _profit_totals(main)
+def _main_tax(main, start, end, loss_relief, payable=None):
+    profits = _profit_totals(main, start, end, loss_relief)
     totals, relief_pence = _financial_year_taxes(main, start, end, profits[315])
 
     def amount(box):
@@ -697,7 +721,7 @@ def prepare_ct600a(form_values, *, today=None):
     if not page or all(value is None for value in page.values()):
         if main.get(95) or main.get(480) is not None or main.get(485):
             raise BundleCreationError('CT600 boxes 95, 480 and 485 require a completed ct600a section')
-        return {}, _main_tax(main, start, end)
+        return {}, _main_tax(main, start, end, form_values.get('loss_relief'))
     if main.get(95) is not None and main[95] is not True:
         raise BundleCreationError('CT600 box 95 must be true when supplying CT600A')
     for box in page:
@@ -766,4 +790,4 @@ def prepare_ct600a(form_values, *, today=None):
     payable = max(charge - relief - later_relief, Decimal(0))
     _check(page, 80, payable)
     result['TaxPayable'] = f'{payable:.2f}'
-    return result, _main_tax(main, start, end, payable)
+    return result, _main_tax(main, start, end, form_values.get('loss_relief'), payable)

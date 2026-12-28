@@ -503,7 +503,7 @@ class Computations:
             Definition(210, "Gross chargeable gains"),
             Definition(215, "Allowable losses including losses brought forward"),
             Definition(220, "Net chargeable gains"),
-            Definition(225, "Losses brought forward against certain investment income"),
+            Definition(225, "Trading losses brought forward against qualifying investment interest and dividends only"),
             Definition(230, "Non-trade deficits on loan relationships (including interest), and derivative contracts (financial instruments) brought forward set against non-trading profits"),
             Definition(235, "Profits before other deductions and reliefs").set(
                 self.profits_before_other_deductions_and_reliefs()
@@ -560,7 +560,7 @@ class Computations:
             Definition(430, "Corporation Tax").set(
                 self.corporation_tax_chargeable()
             ),
-            Definition(435, "Marginal relief due when box 329 is ticked").set(self.marginal_relief()),
+            Definition(435, "Marginal relief: sum of separately rounded financial-year amounts").set(self.marginal_relief()),
             Definition(440, "Corporation Tax chargeable").set(
                 self.corporation_tax_chargeable_payable()
             ),
@@ -713,7 +713,7 @@ class Computations:
             ),
             Definition(785, "Losses of trades carried on wholly or partly in the UK (maximum available for surrender as group relief)"),
             Definition(790, "Losses of trades carried on wholly outside the UK (amount)"),
-            Definition(795, "Non-trade deficits on loan relationships and derivative contracts (amount)"),
+            Definition(795, "Net non-trading loan relationship deficit for this period (use 170 for a profit)"),
             Definition(800, "Non-trade deficits on loan relationships and derivative contracts (maximum available for surrender as group relief)"),
             Definition(805, "UK property business losses (amount)"),
             Definition(810, "UK property business losses (maximum available for surrender as group relief)"),
