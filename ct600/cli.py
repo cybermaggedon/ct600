@@ -243,7 +243,10 @@ class CT600CLI:
 #   capital_losses_before_april_2020:  # part of 825, for straddling periods
 #   qualifying_lease_credits:      # CTA 2010 s269ZX
 #   insolvent_liquidation_gains:   # eligible net gains under s269ZWA
-#   unused_capital_losses:         # opening balance for that increase
+#   unused_capital_losses:         # opening balance for insolvency or a gain-only claim
+#   gain_only_period:              # claim, provisional or alternative (ss269ZYA/B)
+#   annual_allowance_used:         # earlier company/group use of this FY's £5m
+#   same_year_capital_losses:      # losses in 215 from other gain-only periods this FY
 
 # Optional CT600A (box 95). Leave blank if not applicable.
 ct600a:

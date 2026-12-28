@@ -404,13 +404,20 @@ def _profit_totals(main):
         totals[box] = expected
 
     subtotal(165, (155,), (160,))
+    # TCGA 1992 s2A: usable current losses have priority over earlier losses.
+    current_losses = min(pounds(210), pounds(825))
+    if pounds(215) < current_losses:
+        raise BundleCreationError(
+            f'CT600 box 215 must include £{current_losses:,} of current capital losses from box 825'
+        )
     subtotal(220, (210,), (215,))
 
-    # CTA 2009 s301: non-trading loan relationships have one net result.
-    # Check before truncating to the whole pounds sent on the form.
-    if (main.get(170) and main.get(795)
-            and _money(main[170], 'CT600 box 170') and _money(main[795], 'CT600 box 795')):
-        raise BundleCreationError('CT600 boxes 170 and 795 cannot both report a positive amount')
+    # Both are single net results (CTA 2009 ss301 and 751). Check before
+    # truncation so even a positive amount below £1 cannot have both signs.
+    for gain, loss in ((170, 795), (195, 830)):
+        if (main.get(gain) and main.get(loss) and _money(main[gain], f'CT600 box {gain}')
+                and _money(main[loss], f'CT600 box {loss}')):
+            raise BundleCreationError(f'CT600 boxes {gain} and {loss} cannot both report a positive amount')
     # Box 200 is excluded because CT600F is unsupported.
     non_trading = (170, 175, 180, 185, 190, 195, 205, 220)
     subtotal(235, (165, *non_trading), (225, 230))
@@ -591,11 +598,11 @@ def _financial_year_taxes(main, start, end, profits):
     return taxes, relief_pence, relief_profits
 
 
-def _main_tax(main, start, end, loss_relief, payable=None):
+def _main_tax(main, start, end, loss_relief, today, payable=None):
     profits, pounds = _profit_totals(main)
     totals, relief_pence, ordinary = _financial_year_taxes(main, start, end, profits[315])
     if loss_relief is not None or any(main.get(b) for b in (160, 215, 225, 230, 245, 250, 263, 265, 285)):
-        check_losses(main, pounds, start, end, loss_relief, ordinary)
+        check_losses(main, pounds, start, end, loss_relief, ordinary, today)
 
     def amount(box):
         if box in totals:
@@ -724,7 +731,7 @@ def prepare_ct600a(form_values, *, today=None):
     if not page or all(value is None for value in page.values()):
         if main.get(95) or main.get(480) is not None or main.get(485):
             raise BundleCreationError('CT600 boxes 95, 480 and 485 require a completed ct600a section')
-        return {}, _main_tax(main, start, end, form_values.get('loss_relief'))
+        return {}, _main_tax(main, start, end, form_values.get('loss_relief'), today)
     if main.get(95) is not None and main[95] is not True:
         raise BundleCreationError('CT600 box 95 must be true when supplying CT600A')
     for box in page:
@@ -793,4 +800,4 @@ def prepare_ct600a(form_values, *, today=None):
     payable = max(charge - relief - later_relief, Decimal(0))
     _check(page, 80, payable)
     result['TaxPayable'] = f'{payable:.2f}'
-    return result, _main_tax(main, start, end, form_values.get('loss_relief'), payable)
+    return result, _main_tax(main, start, end, form_values.get('loss_relief'), today, payable)

@@ -661,14 +661,14 @@ ct600:
   820: 91231244.84
 
   # Capital losses (amount)
-  825: 91231244.84
+  825: 103951
 
   # Non-trading losses on intangible fixed assets (amount)
-  830: 91231244.84
+  830:
 
   # Non-trading losses on intangible fixed assets (maximum available for
   # surrender as group relief)
-  835: 91231244.84
+  835:
 
   # Non-trade capital allowances (maximum available for surrender as group
   # relief)

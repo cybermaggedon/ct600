@@ -136,7 +136,9 @@ ct600a:
   from their income and deduction entries, and rejects conflicting
   figures. Box 295 is the sum of the itemised deductions, not an extra
   deduction. Enter the single net loan relationship result: profit in
-  170 or deficit in 795, not both. Box 225 can use only [qualifying
+  170 or deficit in 795, not both. Apply the same netting rule for
+  intangible assets: 195 for a gain, 830 for a current loss. A loss
+  brought forward can still go in 265. Box 225 can use only [qualifying
   trade-related interest and dividends](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm04250)
   from 170 and 180, not property income or gains. Identify any qualifying
   UK dividends included in 205 separately (see below). Box 230 can use
@@ -205,6 +207,8 @@ allows up to £5 million per 12 months, plus half of the qualifying
 profits above that allowance. The allowance is shared across claims,
 reduced for short periods and shared between group members. Brought-
 forward capital losses are included from 1 April 2020.
+The non-trading limit excludes policyholders' profits. Part 9A dividends
+do not increase the loss limit when box 225 is set against interest.
 
 If applicable, supply the following alongside `ct600:` in whole pounds:
 
@@ -244,13 +248,39 @@ arose later. When using earlier years' capital losses, the generator
 offsets in-year losses across both parts before applying the restriction
 to [post-commencement gains](https://www.legislation.gov.uk/ukpga/2020/14/schedule/4/paragraph/44).
 
+For a [gain-only period under s269ZYA](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZYA),
+use the following `loss_relief:` entries instead of the ordinary time
+apportionment. For example, a £3m disposal gain with £6.5m of unused
+losses and no previous claims permits a £3m allowance:
+
+```yaml
+loss_relief:
+  gain_only_period: claim
+  annual_allowance_used: 0
+  unused_capital_losses: 6500000
+  deductions_allowance: 3000000
+```
+
+Use `claim` only when the company and its group had no other source of
+chargeable income throughout the financial year. The accounting period
+must fall wholly in that year. Make the claim after 31 March and within
+two years of the period end. Before year end, `provisional` requires the
+[s269ZYB declaration](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZYB)
+and a subsequent claim. Use `alternative` for a non-claim period in a
+year with another claim. Report earlier use of the annual £5m pool by
+the company and its group in statutory order. Include any usable losses
+from other gain-only periods of the same year in 215 and state that
+portion as `same_year_capital_losses`. Record the actual claim or
+declaration in the computations; the YAML alone does not make it.
+
 For [qualifying lease credits](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05280),
 set `qualifying_lease_credits` to the eligible amount included in profits.
 For example, £20m of such credits within £22m of specified profits raises
 a £5m allowance to £25m. For an [insolvent winding up](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZWA),
 give `insolvent_liquidation_gains` net of current losses and excluded
 transfers, and `unused_capital_losses` from earlier periods. The increase
-is the smaller amount. Establish eligibility and show the allowance before
+is the smaller amount. Box 215 must first include usable losses from
+825, up to the gains in 210. Establish eligibility and show the allowance before
 and after each increase in the computations.
 
 Check the return locally with `--output-ct` before submitting. CT600A does

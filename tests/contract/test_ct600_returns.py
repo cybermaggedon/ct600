@@ -153,6 +153,25 @@ def test_return_rules(profit, boxes, loan, tax, test_config, validators):
         145: 22000000, 155: 22000000, 160: 22000000,
     }, {'deductions_allowance': 25000000, 'qualifying_lease_credits': 20000000},
         '0.00', id='ctm05280-lease-increase'),
+    pytest.param(30000000, {
+        4: 5, 145: 15000000, 155: 15000000, 165: 15000000, 170: 25000000, 230: 10000000,
+        335: 10000000, 340: 20, 350: 20000000, 355: 25,
+    }, {}, '7000000.00', id='non-trading-insurance-ceiling'),
+    pytest.param(5000000, {
+        145: 0, 155: 0, 165: 0, 195: 15000000, 235: 15000000, 265: 10000000,
+    }, {}, '1250000.00', id='brought-forward-intangible-loss'),
+    pytest.param(10000000, {
+        170: 5000000, 180: 5000000, 225: 5000000, 235: 15000000, 285: 5000000,
+    }, {}, '2500000.00', id='unrelated-distributions'),
+    pytest.param(0, {
+        30: '2025-10-17', 35: '2025-10-17', 210: 3000000, 215: 3000000,
+    }, {'gain_only_period': 'claim', 'annual_allowance_used': 0,
+        'unused_capital_losses': 6500000, 'deductions_allowance': 3000000},
+        '0.00', id='gain-only-one-day'),
+    pytest.param(0, {
+        4: 3, 210: 15000000, 215: 15000000, 825: 15000000,
+    }, {'insolvent_liquidation_gains': 0, 'unused_capital_losses': 20000000,
+        'deductions_allowance': 5000000}, '0.00', id='insolvent-current-losses'),
 ])
 def test_loss_return_rules(profit, boxes, details, tax, test_config, validators):
     _check_return(profit, boxes, False, tax, test_config, validators, details)
