@@ -13,10 +13,9 @@ from decimal import (
     localcontext,
 )
 from math import ceil
-from time import strptime
 
 from .exceptions import BundleCreationError
-from .file_operations import normalize_form_values
+from .file_operations import form_date, normalize_form_values
 from .losses import check_losses
 
 _PENNY = Decimal('0.01')
@@ -96,18 +95,6 @@ def _check_supplements(form_values, main):
     for name, values in form_values.items():
         if name not in ('ct600', 'ct600a', 'loss_relief') and values:
             raise BundleCreationError(f'Unsupported return section: {str(name).upper()}')
-
-
-def _date(value, box):
-    if type(value) is date:
-        return value
-    try:
-        parsed = date(*strptime(str(value), '%Y-%m-%d')[:3])
-    except ValueError:
-        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)') from None
-    if parsed.isoformat() != value:
-        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)')
-    return parsed
 
 
 def _nine_months_after(end):
@@ -241,13 +228,13 @@ def _relief(page, box, end, cutoff, today, rates, balances):
         written = _pounds(row.get('released'), label + ' released')
         if not paid and not written:
             raise BundleCreationError(f'{label}: enter an amount repaid or released')
-        when = _date(row.get('date'), label)
+        when = form_date(row.get('date'), label)
         if when <= end or when > today:
             raise BundleCreationError(f'{label}: date must be after box 35 and not in the future')
         if (when <= cutoff) != (box == 25):
             raise BundleCreationError(f'{label}: use A25 through {cutoff} and A50 for later relief due now')
         if box == 50:
-            period_end = _date(row.get('period_end'), label + ' period_end')
+            period_end = form_date(row.get('period_end'), label + ' period_end')
             if not _within_year(when, period_end):
                 raise BundleCreationError(f'{label}: period_end must close a period containing the repayment')
             # CTA 2010 s458(5): the second nine-month clock starts at the
@@ -319,8 +306,8 @@ def _return_period(main, today):
     company = main.get(4)
     if type(company) is not int or not 0 <= company <= 11:
         raise BundleCreationError('CT600 box 4 must be a company type from 0 to 11')
-    start = _date(main.get(30), 'CT600 box 30')
-    end = _date(main.get(35), 'CT600 box 35')
+    start = form_date(main.get(30), 'CT600 box 30')
+    end = form_date(main.get(35), 'CT600 box 35')
     if not _within_year(start, end):
         raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
     if start < date(2015, 4, 1) or start >= today:
@@ -385,11 +372,14 @@ def _profit_totals(main):
     """Use the whole pounds HMRC sees, including when a source has pence."""
     totals = {}
 
-    def pounds(box):
-        if box in totals:
+    def pounds(box, *, include_pence=False):
+        if not include_pence and box in totals:
             return totals[box]
         value = main.get(box)
-        return 0 if value is None else int(_money(value, f'CT600 box {box}'))
+        if value is None:
+            return 0
+        amount = _money(value, f'CT600 box {box}')
+        return amount if include_pence else int(amount)
 
     def subtotal(box, sources, deductions=()):
         if main.get(box) is None and not any(
@@ -404,12 +394,6 @@ def _profit_totals(main):
         totals[box] = expected
 
     subtotal(165, (155,), (160,))
-    # TCGA 1992 s2A: usable current losses have priority over earlier losses.
-    current_losses = min(pounds(210), pounds(825))
-    if pounds(215) < current_losses:
-        raise BundleCreationError(
-            f'CT600 box 215 must include £{current_losses:,} of current capital losses from box 825'
-        )
     subtotal(220, (210,), (215,))
 
     # Both are single net results (CTA 2009 ss301 and 751). Check before
@@ -429,7 +413,7 @@ def _profit_totals(main):
     for flag in (172, 280):
         if main.get(flag) is not None and not isinstance(main[flag], bool):
             raise BundleCreationError(f'CT600 box {flag} must be true or false')
-    if main.get(172) and (main.get(170) is None or pounds(795)):
+    if main.get(172) and (main.get(170) is None or pounds(795, include_pence=True)):
         raise BundleCreationError('CT600 box 172 requires a net profit in 170 and no deficit in 795')
     carry_back = main.get(280)
     trading_losses = pounds(275)
@@ -601,7 +585,9 @@ def _financial_year_taxes(main, start, end, profits):
 def _main_tax(main, start, end, loss_relief, today, payable=None):
     profits, pounds = _profit_totals(main)
     totals, relief_pence, ordinary = _financial_year_taxes(main, start, end, profits[315])
-    if loss_relief is not None or any(main.get(b) for b in (160, 215, 225, 230, 245, 250, 263, 265, 285)):
+    if loss_relief is not None or (main.get(210) and main.get(825)) or any(
+        main.get(b) for b in (160, 215, 225, 230, 245, 250, 263, 265, 285)
+    ):
         check_losses(main, pounds, start, end, loss_relief, ordinary, today)
 
     def amount(box):

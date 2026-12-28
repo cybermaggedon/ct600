@@ -1673,6 +1673,7 @@ def test_shared_ceiling_after_in_year_relief_and_streamed_losses(forms, test_con
         230: 1000000, 260: 1000000, 795: 1000000, 263: 500000, 285: 1000000,
         315: 9500000, 329: None, 330: 2024, 335: 9500000, 340: 25, 440: None, 475: 2375000,
     })
+    forms['loss_relief'] = {'usable_current_capital_losses': 1000000}
     ctr = render(forms, test_config, schema)
     assert ctr.findtext('.//ct:ChargeableProfits', namespaces=NS) == '9500000.00'
     forms['ct600'].update({285: 1000001, 315: 9499999, 335: 9499999, 475: 2374999.75})
@@ -1727,11 +1728,13 @@ def test_in_year_losses_are_not_restricted_as_brought_forward(nil_forms, claim, 
     main = nil_forms['ct600']
     if claim == 215:
         main[210] = 15000000
+        nil_forms['loss_relief'] = {'usable_current_capital_losses': 15000000}
     else:
         main.update({155: 15000000, 165: 15000000, 235: 15000000})
     main.update({claim: 15000000, arising: 15000000})
     assert prepare_ct600a(nil_forms, today=AS_OF)[1][525] == '675.00'
     main[arising] = 0
+    nil_forms.pop('loss_relief', None)
     with pytest.raises(BundleCreationError, match='10,000,000'):
         prepare_ct600a(nil_forms, today=AS_OF)
 

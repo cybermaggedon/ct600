@@ -3,7 +3,9 @@
 import xml.etree.ElementTree as ET
 import yaml
 import json
+from datetime import date
 from pathlib import Path
+from time import strptime
 from typing import Dict, Set, Any, Optional
 
 from .constants import (
@@ -81,6 +83,19 @@ def load_accounts_file(filepath: str) -> bytes:
             filename=filepath, 
             original_error=e.original_error
         )
+
+
+def form_date(value, box):
+    """Read a YAML date or a JSON ISO date, without accepting partial dates."""
+    if type(value) is date:
+        return value
+    try:
+        parsed = date(*strptime(str(value), '%Y-%m-%d')[:3])
+    except ValueError:
+        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)') from None
+    if parsed.isoformat() != value:
+        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)')
+    return parsed
 
 
 def _decimal_key(key):

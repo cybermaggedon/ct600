@@ -156,7 +156,7 @@ def test_return_rules(profit, boxes, loan, tax, test_config, validators):
     pytest.param(30000000, {
         4: 5, 145: 15000000, 155: 15000000, 165: 15000000, 170: 25000000, 230: 10000000,
         335: 10000000, 340: 20, 350: 20000000, 355: 25,
-    }, {}, '7000000.00', id='non-trading-insurance-ceiling'),
+    }, {'i_e_profit': 10000000}, '7000000.00', id='non-trading-insurance-ceiling'),
     pytest.param(5000000, {
         145: 0, 155: 0, 165: 0, 195: 15000000, 235: 15000000, 265: 10000000,
     }, {}, '1250000.00', id='brought-forward-intangible-loss'),
@@ -171,7 +171,35 @@ def test_return_rules(profit, boxes, loan, tax, test_config, validators):
     pytest.param(0, {
         4: 3, 210: 15000000, 215: 15000000, 825: 15000000,
     }, {'insolvent_liquidation_gains': 0, 'unused_capital_losses': 20000000,
-        'deductions_allowance': 5000000}, '0.00', id='insolvent-current-losses'),
+        'usable_current_capital_losses': 15000000, 'deductions_allowance': 5000000},
+        '0.00', id='insolvent-current-losses'),
+    pytest.param(3000000, {
+        145: 0, 155: 0, 165: 0, 210: 11000000, 215: 8000000, 825: 6000000,
+    }, {'usable_current_capital_losses': 0, 'unused_capital_losses': 11000000},
+        '750000.00', id='connected-person-loss'),
+    pytest.param(34000000, {
+        4: 5, 145: 15000000, 155: 15000000, 165: 15000000, 170: 7000000,
+        205: 18000000, 230: 6000000, 335: 10000000, 340: 20, 350: 24000000, 355: 25,
+    }, {'i_e_profit': 18000000}, '8000000.00', id='mixed-insurance-ie'),
+    pytest.param(2493151, {
+        30: '2025-10-17', 35: '2025-10-17', 145: 0, 155: 0, 165: 0,
+        170: 0.99, 210: 5000000, 215: 2506849,
+    }, {'unused_capital_losses': 5000000}, '623287.75', id='pence-disqualify-special-allowance'),
+    pytest.param(54700, {
+        30: '2025-05-16', 35: '2025-05-16', 145: 0, 155: 0, 165: 0,
+        210: 81700, 215: 27000,
+    }, {'same_year_capital_losses': [
+        {'start': '2025-04-02', 'end': '2025-04-02', 'amount': 8200},
+        {'start': '2025-06-06', 'end': '2025-06-06', 'amount': 17600},
+        {'start': '2026-02-23', 'end': '2026-02-23', 'amount': 1200},
+    ]}, '13675.00', id='same-year-no-special-allowance'),
+    pytest.param(10000000, {
+        145: 0, 155: 0, 165: 0, 180: 5000000, 190: 15000000, 225: 5000000, 285: 5000000,
+        235: 15000000,
+    }, {}, '2500000.00', id='trading-allowance-on-dividends'),
+    pytest.param(5000000, {
+        145: 0, 155: 0, 165: 0, 210: 15000000, 215: 10000000,
+    }, {'unused_capital_losses': 15000000}, '1250000.00', id='use-available-losses-to-ceiling'),
 ])
 def test_loss_return_rules(profit, boxes, details, tax, test_config, validators):
     _check_return(profit, boxes, False, tax, test_config, validators, details)

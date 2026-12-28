@@ -778,6 +778,7 @@ ct600:
 
 loss_relief:
   deductions_allowance: 1000000
+  usable_current_capital_losses: 103951
   trading_loss_carry_back: 50000
 
 ct600a:

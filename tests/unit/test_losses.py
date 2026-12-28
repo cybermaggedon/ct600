@@ -66,11 +66,18 @@ def test_entire_box_275_can_be_inferred_when_no_current_loss():
     ({172: True}, {}, '172.*170'),
     ({170: 0, 172: 'false'}, {}, '172.*true or false'),
     ({170: 0, 172: True, 795: 1}, {}, '172.*795'),
+    ({170: 0, 172: True, 795: 0.50}, {}, '172.*795'),
 ])
 def test_carry_back_must_reconcile_with_return_even_below_limit(main, details, error):
     main[155] = main.get(275, 0) + main.get(290, 0)
     with pytest.raises(BundleCreationError, match=error):
         _return(0, main, details)
+
+
+def test_sub_pound_current_trade_loss_cannot_imply_full_carry_back():
+    main = {155: 15000000, 275: 4000000, 280: True, 780: 0.50, 285: 10000000}
+    with pytest.raises(BundleCreationError, match='trading_loss_carry_back'):
+        _return(1000000, main)
 
 
 def test_capital_allowances_only_restore_the_carried_back_part():
@@ -134,6 +141,7 @@ def test_reform_hmrc_cg_app17_examples_8_and_9(before_gains, before_losses):
             385: 619877, 390: 19, 475: 156750}
     split = {'capital_gains_before_april_2020': before_gains,
              'capital_losses_before_april_2020': before_losses}
+    split['usable_current_capital_losses'] = 3100000
     assert _return(825000, main, split)['NetChargeableGains'] == '825000.00'
     main.update({215: 8925001, 385: 619876, 475: 156749.81})
     with pytest.raises(BundleCreationError, match='5,825,000'):
@@ -143,7 +151,8 @@ def test_reform_hmrc_cg_app17_examples_8_and_9(before_gains, before_losses):
 def test_reform_applies_excess_post_losses_to_pre_gains_first():
     main = {**_STRADDLE, 210: 9000000, 825: 4000000, 215: 9000000}
     split = {'capital_gains_before_april_2020': 6000000,
-             'capital_losses_before_april_2020': 0, 'deductions_allowance': 0}
+             'capital_losses_before_april_2020': 0, 'usable_current_capital_losses': 4000000,
+             'deductions_allowance': 0}
     assert _return(0, main, split)['NetChargeableGains'] == '0.00'
 
 
@@ -154,7 +163,7 @@ def test_reform_applies_excess_post_losses_to_pre_gains_first():
 ])
 def test_reform_split_must_be_backed_by_the_period_totals(details, error):
     with pytest.raises(BundleCreationError, match=error):
-        _return(0, {**_STRADDLE, 210: 100, 215: 100, 825: 10}, details)
+        _return(0, {**_STRADDLE, 210: 100, 215: 100, 825: 10}, {**details, 'usable_current_capital_losses': 10})
 
 
 def test_hmrc_ctm05280_lease_reversal_increases_allowance():
@@ -182,7 +191,7 @@ def test_lease_increase_is_capped_at_specified_profits_not_credit_or_net_taxable
 def test_insolvent_winding_up_increase_uses_lesser_of_eligible_gains_and_opening_losses():
     main = {4: 3, 210: 22000000, 215: 22000000, 825: 2000000}
     details = {'deductions_allowance': 25000000, 'insolvent_liquidation_gains': 20000000,
-               'unused_capital_losses': 30000000}
+               'unused_capital_losses': 30000000, 'usable_current_capital_losses': 2000000}
     assert _return(0, main, details)['TaxPayable'] == '0.00'
     details['insolvent_liquidation_gains'] -= 1
     with pytest.raises(BundleCreationError, match='24,999,999'):
@@ -220,7 +229,7 @@ def test_lease_increase_does_not_give_a_group_company_the_full_base_allowance():
 
 @pytest.mark.parametrize(('details', 'message'), [
     ({'capital_gains_before_april_2020': 0}, 'straddling'),
-    ({'unused_capital_losses': 1}, 'Specify both'),
+    ({'insolvent_liquidation_gains': 1}, 'Specify unused_capital_losses'),
     ({'qualifying_lease_credits': 10, 'deductions_allowance': 9}, 'include the statutory increases'),
     ({'loan_deficit_carry_back': -1}, 'non-negative'),
 ])
@@ -234,21 +243,22 @@ def test_policyholder_share_cannot_support_streamed_non_trading_losses():
     # The total ceiling permits £15m but the non-trading ceiling is £10m.
     main = {4: 5, 155: 15000000, 170: 25000000, 230: 15000000, 335: 10000000,
             340: 20, 350: 15000000, 355: 25, 475: 5750000}
+    details = {'i_e_profit': 10000000}
     with pytest.raises(BundleCreationError, match='non-trading'):
-        _return(25000000, main)
+        _return(25000000, main, details)
     main.update({230: 10000000, 350: 20000000, 475: 7000000})
-    result = _return(30000000, main)
+    result = _return(30000000, main, details)
     assert result['TaxPayable'] == '7000000.00'
     main.update({230: 10000001, 350: 19999999, 475: 6999999.75})
     with pytest.raises(BundleCreationError, match='non-trading'):
-        _return(29999999, main)
+        _return(29999999, main, details)
 
 
 def test_policyholders_cannot_fund_a_small_streamed_claim_either():
     main = {4: 5, 155: 10000000, 205: 10000000, 230: 1000000, 335: 10000000,
             340: 20, 350: 9000000, 355: 25, 475: 4250000}
     with pytest.raises(BundleCreationError, match='230.*non-trading'):
-        _return(19000000, main)
+        _return(19000000, main, {'i_e_profit': 10000000})
 
 
 @pytest.mark.parametrize(('gain', 'loss'), [(15000000, 15000000), (0.01, 1), (1, 0.01)])
@@ -289,7 +299,7 @@ def test_dividends_cannot_extend_the_trade_stream_either():
 def test_insolvency_must_use_current_losses_before_increasing_the_allowance():
     main = {4: 3, 210: 15000000, 825: 15000000}
     details = {'insolvent_liquidation_gains': 15000000, 'unused_capital_losses': 20000000,
-               'deductions_allowance': 20000000}
+               'deductions_allowance': 20000000, 'usable_current_capital_losses': 15000000}
     with pytest.raises(BundleCreationError, match='215.*825'):
         _return(15000000, main, details)
     main[215] = 15000000
@@ -305,7 +315,7 @@ def test_insolvency_must_use_current_losses_before_increasing_the_allowance():
 @pytest.mark.parametrize('arising', [10000000, 20000000])
 def test_partial_use_of_usable_capital_losses_is_rejected(arising):
     with pytest.raises(BundleCreationError, match='215.*825'):
-        _return(5000000, {210: 10000000, 215: 5000000, 825: arising})
+        _return(5000000, {210: 10000000, 215: 5000000, 825: arising}, {'usable_current_capital_losses': arising})
 
 
 _DISPOSAL = {30: '2025-10-17', 35: '2025-10-17', 210: 3000000, 215: 3000000}
@@ -338,12 +348,14 @@ def test_gain_only_company_and_group_share_fy_pool():
 
 def test_gain_only_deducts_current_and_other_same_year_losses_before_earlier_losses():
     main = {**_DISPOSAL, 825: 500000}
-    details = {**_CLAIM, 'same_year_capital_losses': 750000, 'deductions_allowance': 1750000}
+    source = {'start': '2025-05-02', 'end': '2025-05-02', 'amount': 750000}
+    details = {**_CLAIM, 'usable_current_capital_losses': 500000, 'same_year_capital_losses': [source],
+               'deductions_allowance': 1750000}
     assert _return(0, main, details)['TaxPayable'] == '0.00'
     with pytest.raises(BundleCreationError, match='1,750,000'):
         _return(0, main, {**details, 'deductions_allowance': 2500000})
     with pytest.raises(BundleCreationError, match='same_year_capital_losses'):
-        _return(0, main, {**details, 'same_year_capital_losses': 2500001})
+        _return(0, main, {**details, 'same_year_capital_losses': [{**source, 'amount': 2500001}]})
 
 
 def test_gain_only_ceiling_includes_the_available_earlier_losses():
@@ -389,3 +401,194 @@ def test_alternative_period_is_capped_by_both_remaining_pool_and_time():
 def test_gain_only_claim_conditions(boxes, details, message):
     with pytest.raises(BundleCreationError, match=message):
         _return(0, {**_DISPOSAL, **boxes}, {**_CLAIM, **details})
+
+
+def test_restricted_current_losses_cannot_inflate_the_brought_forward_limit():
+    # £6m of connected-party losses (825), none against this buyer.
+    # All of the £11m gain is subject to the carried-forward loss ceiling.
+    main = {210: 11000000, 215: 11000000, 825: 6000000}
+    with pytest.raises(BundleCreationError, match='usable_current_capital_losses'):
+        _return(0, main)
+    details = {'usable_current_capital_losses': 0, 'unused_capital_losses': 11000000}
+    with pytest.raises(BundleCreationError, match='8,000,000'):
+        _return(0, main, details)
+    main[215] = 8000000
+    result = _return(3000000, main, details)
+    assert result['NetChargeableGains'] == '3000000.00'
+    assert result['TaxPayable'] == '750000.00'
+
+
+def test_only_eligible_current_losses_are_mandatory():
+    main = {210: 9000000, 215: 3000000, 825: 8000000}
+    details = {'usable_current_capital_losses': 3000000}
+    assert _return(6000000, main, details)['NetChargeableGains'] == '6000000.00'
+    with pytest.raises(BundleCreationError, match='215.*825'):
+        _return(6000001, {**main, 215: 2999999}, details)
+    with pytest.raises(BundleCreationError, match='unused_capital_losses'):
+        _return(5999999, {**main, 215: 3000001}, details)
+    with pytest.raises(BundleCreationError, match='exceed box 825'):
+        _return(6000000, main, {'usable_current_capital_losses': 8000001})
+
+
+def test_restricted_opening_pool_is_not_automatically_deductible():
+    main = {210: 8000000, 215: 1000000}
+    details = {'unused_capital_losses': 6000000, 'usable_carried_capital_losses': 1000000}
+    assert _return(7000000, main, details)['TaxPayable'] == '1750000.00'
+    with pytest.raises(BundleCreationError, match='less than the carried losses'):
+        _return(6999999, {**main, 215: 1000001}, details)
+    with pytest.raises(BundleCreationError, match='covered by unused_capital_losses'):
+        _return(7000000, main, {**details, 'usable_carried_capital_losses': 6000001})
+
+
+def test_mixed_insurance_excludes_all_ie_only_from_streamed_capacity():
+    # £25m non-trading includes £10m policyholder and £8m shareholder I-E.
+    # Only £7m provides capacity for 230: £5m + 50% of £2m = £6m.
+    main = {4: 5, 155: 15000000, 170: 7000000, 205: 18000000, 230: 10000000,
+            335: 10000000, 340: 20, 350: 20000000, 355: 25, 475: 7000000}
+    with pytest.raises(BundleCreationError, match='i_e_profit'):
+        _return(30000000, main)
+    details = {'i_e_profit': 18000000}
+    with pytest.raises(BundleCreationError, match='non-trading'):
+        _return(30000000, main, details)
+    main.update({230: 6000000, 350: 24000000, 475: 8000000})
+    assert _return(34000000, main, details)['TaxPayable'] == '8000000.00'
+    main.update({230: 6000001, 350: 23999999, 475: 7999999.75})
+    with pytest.raises(BundleCreationError, match='non-trading'):
+        _return(33999999, main, details)
+    # For total-profits relief the £8m shareholder share still counts.
+    main.update({230: 6000000, 285: 11500000, 350: 12500000, 475: 5125000})
+    assert _return(22500000, main, details)['TaxPayable'] == '5125000.00'
+
+
+@pytest.mark.parametrize('ie', [9999999, 25000001])
+def test_ie_must_include_policyholders_but_not_exceed_non_trading_income(ie):
+    main = {4: 5, 155: 15000000, 170: 25000000, 230: 10000000, 335: 10000000,
+            340: 20, 350: 20000000, 355: 25, 475: 7000000}
+    with pytest.raises(BundleCreationError, match='i_e_profit'):
+        _return(30000000, main, {'i_e_profit': ie})
+
+
+@pytest.mark.parametrize('mode', ['claim', 'provisional', 'alternative'])
+@pytest.mark.parametrize('income', [0.01, 0.99])
+def test_gain_only_rejects_income_before_whole_pound_conversion(mode, income):
+    main = {**_DISPOSAL, 170: income, 210: 5000000, 215: 5000000}
+    details = {**_CLAIM, 'gain_only_period': mode, 'deductions_allowance': 5000000}
+    with pytest.raises(BundleCreationError, match='no other source'):
+        _return(0, main, details)
+    # Without the special allowance a one-day ceiling is £13,698.
+    main.update({215: 2506849, 330: 2025})
+    assert _return(2493151, main)['TaxPayable'] == '623287.75'
+
+
+def test_same_year_losses_are_not_a_special_allowance_election():
+    # HMRC CG-APP17 example 30. Offset excess losses of other disposal
+    # periods before restricting carried losses. No s269ZYA claim needed.
+    main = {30: '2025-05-16', 35: '2025-05-16', 210: 81700, 215: 27000, 330: 2025}
+    details = {'same_year_capital_losses': [
+        {'start': '2025-06-06', 'end': '2025-06-06', 'amount': 17600},
+        {'start': date(2025, 4, 2), 'end': date(2025, 4, 2), 'amount': 8200},
+        {'start': '2026-02-23', 'end': '2026-02-23', 'amount': 1200},
+    ]}
+    assert _return(54700, main, details)['NetChargeableGains'] == '54700.00'
+    with pytest.raises(BundleCreationError, match='no other source'):
+        _return(54700, {**main, 170: 0.99}, details)
+    with pytest.raises(BundleCreationError, match='same_year_capital_losses'):
+        _return(54701, {**main, 215: 26999}, details)
+
+
+@pytest.mark.parametrize(('first', 'last', 'message'), [
+    ('2025-10-16', '2025-10-17', 'overlap'),
+    ('2025-10-17', '2025-10-17', 'overlap'),
+    ('2025-10-16', '2025-10-19', 'overlap'),
+    ('2025-03-31', '2025-04-02', 'same financial year'),
+    ('2026-03-31', '2026-04-01', 'same financial year'),
+    ('2025-12-02', '2025-12-01', 'same financial year'),
+])
+def test_same_year_loss_period_cannot_overlap_or_cross_a_boundary(first, last, message):
+    details = {'same_year_capital_losses': [{'start': first, 'end': last, 'amount': 3000000}]}
+    with pytest.raises(BundleCreationError, match=message):
+        _return(0, _DISPOSAL, details)
+
+
+def test_same_year_sources_cannot_overlap_one_another_or_fill_an_entire_year():
+    first = {'start': '2025-04-01', 'end': '2025-04-02', 'amount': 1500000}
+    details = {'same_year_capital_losses': [first, {**first, 'start': '2025-04-02'}]}
+    with pytest.raises(BundleCreationError, match='overlap'):
+        _return(0, _DISPOSAL, details)
+    with pytest.raises(BundleCreationError, match='overlap'):
+        _return(0, {**_DISPOSAL, 30: '2025-04-01', 35: '2026-03-31'},
+                {**_CLAIM, 'same_year_capital_losses': [first]})
+    with pytest.raises(BundleCreationError, match='dated source periods'):
+        _return(0, _DISPOSAL, {'same_year_capital_losses': 3000000})
+
+
+def test_five_million_trading_allowance_can_cover_excluded_dividend():
+    # With no qualifying trading profit the allowance still covers the
+    # full trade deduction, rather than requiring twice that allocation.
+    main = {180: 5000000, 190: 15000000, 225: 5000000, 285: 5000000}
+    assert _return(10000000, main)['TaxPayable'] == '2500000.00'
+    with pytest.raises(BundleCreationError, match='deduction limit'):
+        _return(9999999, {**main, 285: 5000001})
+
+
+@pytest.mark.parametrize('used', [None, 0, 1, 2999999])
+def test_declared_capital_losses_must_be_used_up_to_limit(used):
+    main = {**_DISPOSAL, 215: used, 330: 2025}
+    with pytest.raises(BundleCreationError, match='215 omits'):
+        _return(3000000 - (used or 0), main, _CLAIM)
+
+
+def test_unused_loss_check_observes_statutory_caps_and_available_pool():
+    details = {'unused_capital_losses': 15000000}
+    main = {210: 15000000, 215: 10000000}
+    assert _return(5000000, main, details)['TaxPayable'] == '1250000.00'
+    with pytest.raises(BundleCreationError, match='215 omits £1 '):
+        _return(5000001, {**main, 215: 9999999}, details)
+    result = _return(14000000, {**main, 215: 1000000}, {'unused_capital_losses': 1000000})
+    assert result['TaxPayable'] == '3500000.00'
+    with pytest.raises(BundleCreationError, match='215 omits'):
+        _return(15000000, {**main, 215: 0}, {'unused_capital_losses': 1000000})
+
+
+def test_insolvent_company_cannot_omit_eligible_loss_deductions():
+    details = {'unused_capital_losses': 15000000, 'insolvent_liquidation_gains': 10000000}
+    with pytest.raises(BundleCreationError, match='215 omits £10,000,000'):
+        _return(10000000, {4: 3, 210: 10000000}, details)
+
+
+def test_declared_earlier_losses_cannot_be_left_out_of_the_company_pool():
+    main = {**_DISPOSAL, 210: 4000000, 215: 2999999, 330: 2025}
+    details = {**_CLAIM, 'annual_allowance_used': 3000000, 'deductions_allowance': 2000000}
+    with pytest.raises(BundleCreationError, match='215 omits £1 '):
+        _return(1000001, main, details)
+
+
+def test_restricted_current_loss_must_not_reduce_net_gain_for_insolvency_limit():
+    main = {4: 3, 210: 15000000, 215: 15000000, 825: 15000000}
+    details = {'usable_current_capital_losses': 0, 'insolvent_liquidation_gains': 15000000,
+               'unused_capital_losses': 15000000, 'deductions_allowance': 20000000}
+    assert _return(0, main, details)['TaxPayable'] == '0.00'
+
+
+def test_future_source_and_sub_pound_interest_both_disqualify_same_year_offset():
+    source = {'start': '2026-01-02', 'end': '2026-01-02', 'amount': 3000000}
+    details = {'same_year_capital_losses': [source]}
+    with pytest.raises(BundleCreationError, match='ended'):
+        _return(0, _DISPOSAL, details, today=date(2025, 12, 31))
+    with pytest.raises(BundleCreationError, match='no other source'):
+        _return(0, {**_DISPOSAL, 170: 0.99}, details)
+
+
+def test_sub_pound_capital_loss_still_requires_an_eligibility_decision():
+    main = {210: 1000000, 825: 0.99}
+    with pytest.raises(BundleCreationError, match='usable_current_capital_losses'):
+        _return(1000000, main)
+    assert _return(1000000, main, {'usable_current_capital_losses': 0})['TaxPayable'] == '250000.00'
+
+
+def test_sub_pound_gain_requires_a_transition_split_when_losses_declared():
+    main = {**_STRADDLE, 210: 0.99}
+    with pytest.raises(BundleCreationError, match='capital_gains_before_april_2020'):
+        _return(0, main, {'unused_capital_losses': 1000})
+    result = _return(0, main, {'unused_capital_losses': 1000, 'capital_gains_before_april_2020': 0})
+    assert result['TaxPayable'] == '0.00'

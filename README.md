@@ -207,8 +207,12 @@ allows up to £5 million per 12 months, plus half of the qualifying
 profits above that allowance. The allowance is shared across claims,
 reduced for short periods and shared between group members. Brought-
 forward capital losses are included from 1 April 2020.
-The non-trading limit excludes policyholders' profits. Part 9A dividends
-do not increase the loss limit when box 225 is set against interest.
+For an insurer using 225 or 230, give `i_e_profit` in `loss_relief:`
+even if it is zero. Enter both the policyholders' and shareholders'
+shares combined. The [non-trading limit](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZF)
+excludes the full amount. The [overall limit](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZFB)
+excludes only the policyholders' share. Part 9A dividends do not inflate
+profits, but a trading deduction can still use its allocated allowance.
 
 If applicable, supply the following alongside `ct600:` in whole pounds:
 
@@ -235,18 +239,60 @@ in the tax computations.
 
 Only the [carried-back parts](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05060)
 of 275, 290 and net loan income are added back for the loss restriction.
-Box 280 alone does not identify an amount. If box 780 is blank or zero,
-the whole of a ticked claim is from a later period. Otherwise specify the
-split when the restriction applies. For 172, give the amount deducted,
-not the net amount in 170. For 290, omit the carry-back if all allowances
-arose this period. These entries do not change the amounts sent to HMRC.
+Box 280 alone does not identify an amount. Only a blank or exactly zero
+box 780 implies the whole of a ticked claim is from a later period.
+Otherwise specify the split when the restriction applies. For 172, give
+the amount deducted, not the net amount in 170. For 290, omit the
+carry-back if all allowances arose this period. These entries do not
+change the amounts sent to HMRC.
 
-For a period spanning **1 April 2020**, report the parts of 210 and 825
-arising through 31 March by disposal date in `capital_gains_before_april_2020`
+#### Capital losses
+
+When boxes 210 and 825 are both positive, specify
+`usable_current_capital_losses` in `loss_relief:`. This is the part of
+825 eligible for offset against these gains, including zero if none.
+For example, a [connected-person loss](https://www.legislation.gov.uk/ukpga/1992/12/section/18)
+normally needs a gain on another disposal to the same connected person.
+Keep the entire loss in 825. Establish eligibility and any election
+in the computations; the return does not identify the buyers.
+
+Enter the opening pool in `unused_capital_losses`. If part is restricted,
+give `usable_carried_capital_losses` as the portion available for these
+disposals. This information is independent of any insolvency or gain-only
+claim. Box 215 must use eligible current, same-year and then earlier
+losses in that order, up to the applicable limits. Do not omit a known
+deductible balance. If restricted current losses leave part of box 215
+to be explained by earlier losses, the opening pool is required.
+
+For a period spanning **1 April 2020**, report the parts of 210 and the
+usable amount of 825 arising through 31 March by disposal date in
+`capital_gains_before_april_2020`
 and `capital_losses_before_april_2020`. Enter zero where all the amounts
 arose later. When using earlier years' capital losses, the generator
 offsets in-year losses across both parts before applying the restriction
 to [post-commencement gains](https://www.legislation.gov.uk/ukpga/2020/14/schedule/4/paragraph/44).
+
+#### Same-year offsets
+
+[Same-year losses](https://www.legislation.gov.uk/ukpga/1992/12/section/2A)
+do **not** require the special allowance below. Include the amount used
+in 215. Replace the previous undated total with one row per source period:
+
+```yaml
+loss_relief:
+  same_year_capital_losses:
+    - {start: 2025-04-02, end: 2025-04-02, amount: 8200}
+    - {start: 2025-06-06, end: 2025-06-06, amount: 17600}
+```
+
+All periods must be separate, completed disposal-only periods of the
+same company in one April–March financial year. Give only net eligible
+losses not used elsewhere. Confirm that the company was outside the
+Corporation Tax charge in the intervening gaps. A group member's income
+does not prevent this offset. Other taxable income in the return period,
+including interest of less than £1, rules it out.
+
+#### Gain-only deductions allowance
 
 For a [gain-only period under s269ZYA](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZYA),
 use the following `loss_relief:` entries instead of the ordinary time
@@ -268,9 +314,8 @@ two years of the period end. Before year end, `provisional` requires the
 [s269ZYB declaration](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZYB)
 and a subsequent claim. Use `alternative` for a non-claim period in a
 year with another claim. Report earlier use of the annual £5m pool by
-the company and its group in statutory order. Include any usable losses
-from other gain-only periods of the same year in 215 and state that
-portion as `same_year_capital_losses`. Record the actual claim or
+the company and its group in statutory order. Eligibility is checked
+before rounding income to whole pounds. Record the actual claim or
 declaration in the computations; the YAML alone does not make it.
 
 For [qualifying lease credits](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm05280),
@@ -279,9 +324,8 @@ For example, £20m of such credits within £22m of specified profits raises
 a £5m allowance to £25m. For an [insolvent winding up](https://www.legislation.gov.uk/ukpga/2010/4/section/269ZWA),
 give `insolvent_liquidation_gains` net of current losses and excluded
 transfers, and `unused_capital_losses` from earlier periods. The increase
-is the smaller amount. Box 215 must first include usable losses from
-825, up to the gains in 210. Establish eligibility and show the allowance before
-and after each increase in the computations.
+is the smaller amount. Establish eligibility and show the allowance
+before and after each increase in the computations.
 
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.
