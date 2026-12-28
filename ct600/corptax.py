@@ -212,7 +212,6 @@ class InputBundle:
                     "CT600H": Box(130, kind="yesno"),
                     "CT600I": Box(135, kind="yesno"),
                     "CT600J": Box(140, kind="yesno"),
-                    "CT600K": Box(141, kind="yesno"),
                     "CT600L": Box(142, kind="yesno"),
                     "CT600N": Box(144, kind="yesno"),
                 }
@@ -323,7 +322,6 @@ class InputBundle:
                 },
                 "TaxPayable": tax_box(525),
                 "CJRSoverpaymentsNowDue": tax_box(526),
-                "RestitutionTax": Box(527, kind="money"),
                 "TaxPayableIncludingRestitutionTax": tax_box(528),
             },
             "TaxReconciliation": {

@@ -230,11 +230,54 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     return section, total, due, high_range
 
 
+def _associated_companies(main):
+    """Validate the two mutually exclusive ways of reporting counts, including zero."""
+    for box in (326, 327, 328):
+        count = main.get(box)
+        if count is not None and (type(count) is not int or count < 0):
+            raise BundleCreationError(f'CT600 box {box} must be a non-negative integer')
+    period = main.get(326) is not None
+    first = main.get(327) is not None
+    second = main.get(328) is not None
+    if period and (first or second):
+        raise BundleCreationError('CT600 box 326 cannot be combined with boxes 327 or 328')
+    if first != second:
+        raise BundleCreationError('CT600 boxes 327 and 328 must be supplied together')
+    if main.get(329) is not None and not isinstance(main[329], bool):
+        raise BundleCreationError('CT600 box 329 must be true or false')
+    if main.get(329):
+        if not (period or first):
+            raise BundleCreationError('CT600 box 329 requires box 326 or both boxes 327 and 328')
+        if main.get(4) not in (0, 4, 5, 6, 7, 8):
+            raise BundleCreationError('CT600 box 329 is not available for this company type')
+    return period or first
+
+
+def _corporation_rates(main, year):
+    """Applicable percentages for a financial year (HMRC F034 and F041)."""
+    company = main.get(4)
+    if type(company) is not int or not 0 <= company <= 11:
+        raise BundleCreationError('CT600 box 4 must be a company type from 0 to 11')
+    if company == 1:
+        return {20}  # Unit trusts and open-ended investment companies.
+
+    rates = {20 if year < 2017 else 19 if year < 2023 else 25}
+    if year >= 2023 and main.get(329):
+        rates.add(19)
+    if company in (0, 5):
+        rates.add(20)  # Equivalent lower rate.
+        if any(main.get(box) is not None for box in (320, 505, 585, 590)):
+            rates.add(30)
+            if main.get(329):
+                rates.add(19)
+    return rates
+
+
 def _financial_year_taxes(main):
     """Check whole-pound FY shares before combining each year's rated rows."""
-    associated = any(main.get(b) is not None for b in (326, 327, 328)) or main.get(329)
+    associated = _associated_companies(main)
     if not main.get(330):
-        if associated or main.get(380) or any(
+        if main.get(315) or associated or main.get(380) or main.get(435) or any(
             main.get(b) or main.get(b + 10) for rows in FY_PROFITS.values() for b in rows
         ):
             raise BundleCreationError('CT600 box 330 and a rated first-year row are required')
@@ -244,6 +287,15 @@ def _financial_year_taxes(main):
     end = _date(main.get(35), 'CT600 box 35')
     if not _within_year(start, end):
         raise BundleCreationError('CT600 boxes 30 and 35 must describe a period of at most 12 months')
+    if start < date(2015, 4, 1):
+        raise BundleCreationError('CT600 box 30 must be on or after 1 April 2015')
+    if associated and end < date(2023, 4, 1):
+        raise BundleCreationError('CT600 boxes 326–329 require a period ending on or after 1 April 2023')
+    if main.get(435):
+        if end >= date(2023, 4, 1) and not main.get(329):
+            raise BundleCreationError('CT600 marginal relief in box 435 requires box 329')
+        if end < date(2023, 4, 1) and not main.get(135):
+            raise BundleCreationError('CT600 box 435 requires box 135 for periods ending before April 2023')
     first_year = start.year - (start.month < 4)
     boundary = date(first_year + 1, 3, 31)
     split = end > boundary
@@ -257,6 +309,8 @@ def _financial_year_taxes(main):
     for year, rows in FY_PROFITS.items():
         expected = first_share if year == 330 else profits - first_share
         applicable = year == 330 or split
+        expected_year = first_year if year == 330 else first_year + 1
+        rates = _corporation_rates(main, expected_year) if applicable else None
         year_profit = 0
         has_rows = False
         for box in rows:
@@ -268,15 +322,18 @@ def _financial_year_taxes(main):
                 continue
             if not applicable:
                 raise BundleCreationError('CT600 financial year two falls outside the return period')
-            expected_year = first_year if year == 330 else first_year + 1
             if str(main.get(year)) != str(expected_year):
                 raise BundleCreationError(f'CT600 box {year} must be {expected_year} for the return period')
             if raw_profit is None:
                 raise BundleCreationError(f'CT600 box {box} is required for box {tax_box}')
             profit = int(_money(raw_profit, f'CT600 box {box}'))
             percentage = _money(rate, f'CT600 box {rate_box}')
-            if not 0 < percentage <= 100:
-                raise BundleCreationError(f'CT600 box {rate_box} needs a positive tax rate up to 100%')
+            if percentage not in rates:
+                allowed = ', '.join(f'{rate}%' for rate in sorted(rates))
+                raise BundleCreationError(
+                    f'CT600 box {rate_box}: {percentage}% is not applicable for FY {expected_year} '
+                    f'and company type {main[4]}; expected {allowed}'
+                )
             tax = _at_rate(profit, percentage / 100)
             _check(main, tax_box, tax, 'CT600 box ')
             taxes[tax_box] = tax
@@ -319,6 +376,9 @@ def _main_tax(main, payable=None, start=None):
     if totals:
         subtotal(430, tuple(totals))
     if 430 in totals or main.get(430) is not None or main.get(435) is not None:
+        relief = amount(435)
+        if relief and relief >= amount(430):
+            raise BundleCreationError('CT600 marginal relief in box 435 must be less than box 430')
         subtotal(440, (430,), (435,))
     elif main.get(315) is not None and not amount(315):
         # NetCorporationTaxChargeable is mandatory even without any FY rows.
@@ -359,8 +419,8 @@ def _main_tax(main, payable=None, start=None):
     balance = charge - amount(515)
     assessed = max(balance, 0)
     assessment[525] = assessed
-    if payable is not None or 526 in totals or main.get(527) is not None or main.get(528) is not None:
-        assessment[528] = assessed + amount(526) + amount(527)
+    if payable is not None or 526 in totals or main.get(528) is not None:
+        assessment[528] = assessed + amount(526)
     if balance < 0:
         assessment[520] = -balance
     elif main.get(520) is not None:
@@ -410,6 +470,8 @@ def prepare_ct600a(form_values, *, today=None):
     """Return the ordered LoansByCloseCompanies fields and linked CT600 tax boxes."""
     form_values = normalize_form_values(form_values)
     main = form_values['ct600']
+    if main.get(141) or main.get(527) is not None or form_values.get('ct600k'):
+        raise BundleCreationError('CT600K restitution tax (boxes 141 and 527) is not supported')
     if main.get(502) is not None or main.get(987) is not None:
         raise BundleCreationError('CT600 boxes 502 and 987 (Electricity Generator Levy) are not supported')
     if main.get(535) is not None:
@@ -438,6 +500,7 @@ def prepare_ct600a(form_values, *, today=None):
     balances = {}
     loans = []
     total = 0
+    exact_total = Decimal(0)
     for label, name, account_id, row in _rows(page, 10):
         amount = _money(row.get('amount'), label + ' amount')
         whole = int(amount)
@@ -447,6 +510,7 @@ def prepare_ct600a(form_values, *, today=None):
         if account_id in accounts or (accounts and (account_id is None or None in accounts)):
             raise BundleCreationError(f'{label}: each A10 account for {name} needs a distinct account_id')
         accounts[account_id] = amount
+        exact_total += amount
         total += whole
         loans.append({'Name': name, 'AmountOfLoan': f'{whole}.00'})
     _check(page, 15, total)
@@ -483,10 +547,12 @@ def prepare_ct600a(form_values, *, today=None):
     if main.get(485) is not None and main[485] is not bool(late):
         raise BundleCreationError('CT600 box 485 must be ticked only when CT600A box A70 is completed')
 
-    # A75 includes earlier periods and is measured BEFORE post-period repayments.
-    outstanding = total if page.get(75) is None else _pounds(page[75], 'CT600A box A75')
-    if not total <= outstanding <= _MAX_POUNDS:
-        raise BundleCreationError('CT600A box A75 must cover A15 and be at most 11 digits')
+    # A15 sums the whole-pound rows. A75 rounds the aggregate only once,
+    # including any earlier periods and before post-period repayments.
+    current_loans = int(exact_total)
+    outstanding = current_loans if page.get(75) is None else _pounds(page[75], 'CT600A box A75')
+    if not current_loans <= outstanding <= _MAX_POUNDS:
+        raise BundleCreationError('CT600A box A75 must cover the aggregate A10 balance and be at most 11 digits')
     if outstanding:
         result['TotalLoansOutstanding'] = f'{outstanding}.00'
     # Separate half-penny rounding of the two reliefs can exceed A20 by a penny.

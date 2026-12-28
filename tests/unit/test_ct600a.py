@@ -33,7 +33,8 @@ def forms():
         'ct600': {
             1: 'Example Ltd', 3: '8596148860', 4: 0, 30: date(2023, 4, 1),
             35: date(2024, 3, 31), 80: True, 155: 10000, 165: 10000,
-            315: 10000, 440: 1900, 475: 1900, 975: 'Alex Jones', 985: 'Director',
+            315: 10000, 326: 0, 329: True, 330: 2023, 335: 10000, 340: 19,
+            440: 1900, 475: 1900, 975: 'Alex Jones', 985: 'Director',
         },
         'ct600a': {
             5: False,
@@ -41,6 +42,15 @@ def forms():
             25: [{'name': 'Alex Jones', 'repaid': 2000, 'date': '2024-12-31'}],
         },
     }
+
+
+def calendar_period(forms, year, first_profit=2466):
+    """Allocate the fixture's £10,000 across two 19% financial years."""
+    forms['ct600'].update({
+        30: date(year, 1, 1), 35: date(year, 12, 31),
+        326: 0 if year >= 2023 else None, 329: year >= 2023,
+        330: year - 1, 335: first_profit, 380: year, 385: 10000 - first_profit, 390: 19,
+    })
 
 
 def render(forms, test_config, schema, today=AS_OF):
@@ -113,7 +123,7 @@ def test_unchanged_return_with_blank_supplement(forms, test_config, schema):
 
 
 def test_february_month_end_includes_last_day_of_november(forms, test_config, schema):
-    forms['ct600'].update({30: '2022-05-01', 35: '2023-02-28'})
+    forms['ct600'].update({30: '2022-05-01', 35: '2023-02-28', 326: None, 329: None, 330: 2022})
     forms['ct600a'][25][0]['date'] = date(2023, 11, 30)
     ctr = render(forms, test_config, schema)
     assert ctr.findtext(PAGE + '/ct:ReliefEarlierThan/ct:Loan/ct:Date', namespaces=NS) == '2023-11-30'
@@ -126,7 +136,11 @@ def test_february_month_end_includes_last_day_of_november(forms, test_config, sc
     ('2026-04-06', '2026-06-30', '715.00'),
 ])
 def test_unrepaid_loan_at_rate_when_made(forms, test_config, schema, start, end, tax):
-    forms['ct600'].update({30: start, 35: end})
+    year = int(start[:4])
+    forms['ct600'].update({
+        30: start, 35: end, 326: 0 if year >= 2023 else None, 329: year >= 2023,
+        330: year, 340: 20 if year < 2017 else 19, 440: None, 475: None,
+    })
     del forms['ct600a'][25]
     ctr = render(forms, test_config, schema, today=date(2027, 4, 6))
     assert ctr.findtext(CALC + 'ct:LoansToParticipators', namespaces=NS) == tax
@@ -134,7 +148,7 @@ def test_unrepaid_loan_at_rate_when_made(forms, test_config, schema, start, end,
 
 
 def test_interim_rate_requires_explicit_charge_and_expires(forms):
-    forms['ct600'].update({30: '2026-04-06', 35: '2026-06-30'})
+    forms['ct600'].update({30: '2026-04-06', 35: '2026-06-30', 330: 2026})
     forms['ct600a'][25][0].update(repaid=1000, date='2026-09-30')
     filing_day = date(2027, 4, 5)
     with pytest.warns(UserWarning, match='35.75%.*6 April 2027'):
@@ -155,7 +169,7 @@ def test_interim_rate_requires_explicit_charge_and_expires(forms):
 
 
 def test_mixed_rate_period_requires_explicit_calculation(forms, test_config, schema):
-    forms['ct600'].update({30: '2022-01-01', 35: '2022-12-31'})
+    calendar_period(forms, 2022)
     forms['ct600a'][25][0].update(repaid=1000, date='2023-09-30')
     with pytest.raises(BundleCreationError, match='A20'):
         render(forms, test_config, schema)
@@ -221,7 +235,7 @@ def test_in_period_repayments_only_do_not_create_empty_loan_tables(forms, test_c
 
 @pytest.mark.parametrize('kind', ['repaid', 'released'])
 def test_late_relief_matures_after_repayment_period(forms, kind):
-    forms['ct600'].update({30: '2025-01-01', 35: '2025-12-31'})
+    calendar_period(forms, 2025)
     row = {'name': 'Alex Jones', kind: 2000, 'date': '2026-11-30', 'period_end': '2026-12-31'}
     forms['ct600a'].update({25: None, 50: [row]})
     for day in (date(2026, 11, 30), date(2027, 9, 30)):
@@ -269,7 +283,7 @@ def test_duplicate_box_in_supplied_mapping(forms, section, key):
 
 @pytest.mark.parametrize(('charge', 'relief'), [(650, 641.25), (675, 617.50), (650.02, 641.25)])
 def test_mixed_rate_relief_must_be_backed_by_advances(forms, charge, relief):
-    forms['ct600'].update({30: '2022-01-01', 35: '2022-12-31'})
+    calendar_period(forms, 2022)
     forms['ct600a'][25][0].update(repaid=1900, date='2023-09-30')
     forms['ct600a'].update({20: charge, 45: relief})
     with pytest.raises(BundleCreationError, match='rate allocation'):
@@ -277,7 +291,7 @@ def test_mixed_rate_relief_must_be_backed_by_advances(forms, charge, relief):
 
 
 def test_mixed_period_with_all_advances_at_old_rate(forms):
-    forms['ct600'].update({30: '2022-01-01', 35: '2022-12-31'})
+    calendar_period(forms, 2022)
     forms['ct600a'][25][0].update(repaid=1900, date='2023-09-30')
     forms['ct600a'].update({20: 650, 45: 617.50})
     _, totals = prepare_ct600a(forms, today=AS_OF)
@@ -285,7 +299,7 @@ def test_mixed_period_with_all_advances_at_old_rate(forms):
 
 
 def test_early_and_late_relief_share_rate_allocation(forms):
-    forms['ct600'].update({30: '2022-01-01', 35: '2022-12-31'})
+    calendar_period(forms, 2022)
     forms['ct600a'][25][0].update(repaid=1000, date='2023-09-30')
     late = {'name': 'Alex Jones', 'repaid': 900, 'date': '2023-10-01', 'period_end': '2023-12-31'}
     forms['ct600a'].update({20: 662.50, 45: 337.50, 50: [late], 70: 303.75})
@@ -335,7 +349,7 @@ def test_stale_credits_and_repayments_rejected(forms, supplied, box):
 
 
 def test_assessment_consumes_credits_in_order(forms, test_config, schema):
-    forms['ct600'].update({30: '2019-04-01', 35: '2020-03-31', 40: True,
+    forms['ct600'].update({30: '2019-04-01', 35: '2020-03-31', 40: True, 326: None, 329: None, 330: 2019,
                            530: 1500, 550: 1200, 565: 300, 595: 125,
                            865: 125, 890: 150, 895: 300})
     del forms['ct600a'][25]
@@ -361,7 +375,7 @@ def test_income_tax_refund_matches_new_loan_charge(forms, test_config, schema):
 
 @pytest.mark.parametrize('kind', ['repaid', 'released'])
 def test_late_claim_expires_at_financial_year_deadline(forms, kind):
-    forms['ct600'].update({30: '2020-01-01', 35: '2020-12-31'})
+    calendar_period(forms, 2020, first_profit=2486)
     row = {'name': 'Alex Jones', kind: 2000, 'date': '2021-11-30', 'period_end': '2021-12-31'}
     forms['ct600a'].update({25: None, 50: [row]})
     for day in (date(2022, 10, 1), date(2026, 3, 31)):
@@ -374,7 +388,7 @@ def test_late_claim_expires_at_financial_year_deadline(forms, kind):
 
 @pytest.mark.parametrize('kind', ['repaid', 'released'])
 def test_early_relief_uses_each_events_financial_year(forms, kind):
-    forms['ct600'].update({30: '2021-01-01', 35: '2021-12-31'})
+    calendar_period(forms, 2021)
     rows = [{'name': 'Alex Jones', kind: 1000, 'date': day}
             for day in ('2022-04-01', '2022-03-31')]
     forms['ct600a'][25] = rows
@@ -388,7 +402,7 @@ def test_early_relief_uses_each_events_financial_year(forms, kind):
 
 
 def test_mixed_rate_split_can_contain_pence(forms, test_config, schema):
-    forms['ct600'].update({30: '2022-01-01', 35: '2022-12-31'})
+    calendar_period(forms, 2022)
     # £998.40 at 32.5% plus £1,001.60 at 33.75%, on one £2,000 account.
     forms['ct600a'].update({20: 662.52, 25: None})
     ctr = render(forms, test_config, schema)
@@ -403,7 +417,7 @@ def test_mixed_rate_split_can_contain_pence(forms, test_config, schema):
 
 
 def test_mixed_rate_rounding_intervals_must_overlap(forms):
-    forms['ct600'].update({30: '2022-01-01', 35: '2022-12-31'})
+    calendar_period(forms, 2022)
     forms['ct600a'] = {
         5: False, 10: [{'name': 'Alex Jones', 'amount': 4}], 20: 1.33,
         25: [{'name': 'Alex Jones', 'repaid': 2, 'date': '2023-09-30'}], 45: 0.67,
@@ -464,7 +478,7 @@ def test_component_totals_flow_through_to_reconciliation(forms, test_config, sch
     (345, 430), (430, 440), (445, 470), (495, 500), (471, 526), (530, 545), (550, 560),
 ])
 def test_stale_subtotals_fail_before_assessment(forms, component, subtotal):
-    if component == 345:
+    if component in (345, 430):
         forms['ct600'].update({315: 400, 330: 2023, 335: 400, 340: 25})
     forms['ct600'].update({component: 100, subtotal: 0})
     with pytest.raises(BundleCreationError, match=f'box {subtotal} must equal 100.00'):
@@ -487,12 +501,12 @@ def test_check_repayments_before_reporting_account_total(forms, box):
     march = {'name': 'Alex Jones', 'repaid': 1000, 'date': '2022-03-31'}
     april = {'name': 'Alex Jones', 'repaid': 1000, 'date': '2022-04-01'}
     if box == 50:
-        forms['ct600'].update({30: '2020-04-01', 35: '2021-03-31'})
+        forms['ct600'].update({30: '2020-04-01', 35: '2021-03-31', 326: None, 329: None, 330: 2020})
         march['period_end'] = '2022-03-31'
         april['period_end'] = '2023-03-31'
         del forms['ct600a'][25]
     else:
-        forms['ct600'].update({30: '2021-01-01', 35: '2021-12-31'})
+        calendar_period(forms, 2021)
     forms['ct600a'][box] = [march, april]
     section = 'ReliefEarlierThan' if box == 25 else 'LoanLaterReliefNow'
     page, _ = prepare_ct600a(forms, today=date(2026, 3, 31))
@@ -531,7 +545,7 @@ def test_group_by_account_not_input_order_and_keep_write_offs_separate(forms, te
 @pytest.mark.parametrize('with_loans', [False, True])
 def test_no_profits_do_not_require_financial_year_placeholders(forms, test_config, schema, with_loans):
     main = forms['ct600']
-    main.update({155: None, 165: None, 315: 0, 330: 2023,
+    main.update({155: None, 165: None, 315: 0, 326: None, 329: None, 330: 2023,
                  335: 0, 340: 0, 345: 0, 440: None, 475: None, 495: 0})
     if with_loans:
         del forms['ct600a'][25]
@@ -632,6 +646,7 @@ def test_calendar_2023_uses_actual_days_not_equal_shares(forms, test_config, sch
     main = forms['ct600']
     main.update({
         30: '2023-01-01', 35: '2023-12-31', 155: 365000, 165: 365000, 315: 365000,
+        326: None, 329: None,
         330: 2022, 335: 182500, 340: 19, 380: 2023, 385: 182500, 390: 25,
         440: None, 475: 80300, 525: 80300,  # Consistent with the incorrect 50:50 split.
     })
@@ -667,7 +682,7 @@ def test_leap_day_included_in_financial_year_share(forms):
 ])
 def test_required_zero_share_in_second_rate_row(forms, test_config, schema, end, first, second):
     forms['ct600'].update({
-        30: '2024-03-31', 35: end, 315: 1, 330: 2023, 350: first, 355: 19,
+        30: '2024-03-31', 35: end, 315: 1, 330: 2023, 335: None, 340: None, 350: first, 355: 19,
         380: 2024, 400: second, 405: 19, 440: None, 475: None,
     })
     ctr = render(forms, test_config, schema)
@@ -678,7 +693,7 @@ def test_required_zero_share_in_second_rate_row(forms, test_config, schema, end,
 @pytest.mark.parametrize('count', [0, 3])
 @pytest.mark.parametrize('profit_box', [335, 350, 365])
 def test_nil_profit_preserves_associated_companies(forms, test_config, schema, count, profit_box):
-    forms['ct600'].update({155: 0, 165: 0, 315: 0, 326: count, 330: 2023,
+    forms['ct600'].update({155: 0, 165: 0, 315: 0, 326: count, 330: 2023, 335: None, 340: None,
                            profit_box: 0, profit_box + 5: 25, 440: None, 475: None})
     ctr = render(forms, test_config, schema)
     assert ctr.findtext('.//ct:AssociatedCompanies/ct:ThisPeriod', namespaces=NS) == str(count)
@@ -752,7 +767,7 @@ def test_both_relief_tables_debit_the_unrounded_balance(forms):
     ({495: 100, 525: 1900}, 525),
     ({515: 2000, 525: 1}, 525),
     ({471: 50, 528: 1900}, 528),
-    ({527: 80, 528: 1900}, 528),
+    ({471: 80, 526: 80, 528: 1900}, 528),
     ({528: 1901}, 528),
     ({515: 2000, 520: 200}, 520),
 ])
@@ -765,10 +780,139 @@ def test_ordinary_ct600_rejects_stale_assessment(forms, values, box):
 
 def test_ordinary_ct600_derives_missing_assessment_without_loan_boxes(forms, test_config, schema):
     del forms['ct600a']
-    forms['ct600'].update({495: 100, 515: 300, 471: 50, 472: 10, 527: 25})
+    forms['ct600'].update({495: 100, 515: 300, 471: 50, 472: 10})
     ctr = render(forms, test_config, schema)
     assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == '2000.00'
     assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == '1700.00'
-    assert ctr.findtext(CALC + 'ct:TaxPayableIncludingRestitutionTax', namespaces=NS) == '1765.00'
+    assert ctr.findtext(CALC + 'ct:TaxPayableIncludingRestitutionTax', namespaces=NS) == '1740.00'
     assert ctr.find(CALC + 'ct:LoansToParticipators', NS) is None
     assert ctr.find(CALC + 'ct:CT600AreliefDue', NS) is None
+
+
+@pytest.mark.parametrize('with_loans', [True, False])
+def test_positive_profits_cannot_bypass_financial_years(forms, test_config, schema, with_loans):
+    main = forms['ct600']
+    main.update({
+        30: '2025-04-01', 35: '2026-03-31', 155: 365000, 165: 365000, 315: 365000,
+        326: None, 329: None, 330: None, 335: None, 340: None, 440: 0, 475: 0,
+    })
+    if with_loans:
+        del forms['ct600a'][25]
+    else:
+        del forms['ct600a']
+    with pytest.raises(BundleCreationError, match='330'):
+        render(forms, test_config, schema)
+    main.update({330: 2025, 335: 365000, 340: 25, 440: None, 475: 91250})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext(CALC + 'ct:TaxPayable', namespaces=NS) == (
+        '91925.00' if with_loans else '91250.00'
+    )
+
+
+def test_a75_aggregates_pence_before_truncation_and_before_repayments(forms, test_config, schema):
+    forms['ct600a'][10] = [
+        {'name': 'Alex Jones', 'account_id': i, 'amount': amount}
+        for i, amount in enumerate((100.66, 100.67, 100.67))
+    ]
+    forms['ct600a'][25][0].update(account_id=0, repaid=100.66)
+    page = render(forms, test_config, schema).find(PAGE, NS)
+    assert page.findtext('ct:LoansInformation/ct:TotalLoans', namespaces=NS) == '300.00'
+    assert page.findtext('ct:TotalLoansOutstanding', namespaces=NS) == '302.00'
+    assert page.findtext('ct:ReliefEarlierThan/ct:TotalAmountRepaid', namespaces=NS) == '100.00'
+    forms['ct600a'][75] = 301
+    with pytest.raises(BundleCreationError, match='A75'):
+        prepare_ct600a(forms, today=AS_OF)
+    forms['ct600a'][75] = 402
+    assert prepare_ct600a(forms, today=AS_OF)[0]['TotalLoansOutstanding'] == '402.00'
+
+
+@pytest.mark.parametrize('with_loans', [True, False])
+@pytest.mark.parametrize('boxes', [{527: 0}, {527: 25}, {141: True}, {141: True, 527: 25}])
+def test_unsupported_restitution_stops_generation(forms, with_loans, boxes):
+    if not with_loans:
+        del forms['ct600a']
+    forms['ct600'].update(boxes)
+    with pytest.raises(BundleCreationError, match='CT600K.*527'):
+        InputBundle(b'', b'', forms, {}, {}).get_return(today=AS_OF)
+
+
+@pytest.mark.parametrize(('year', 'company', 'rate', 'small', 'ring_fence'), [
+    (2015, 0, 20, False, False),
+    (2017, 6, 19, False, False),
+    (2022, 2, 19, False, False),
+    (2023, 2, 25, False, False),
+    (2023, 0, 19, True, False),
+    (2023, 1, 20, False, False),
+    (2023, 5, 20, False, False),
+    (2023, 5, 30, False, True),
+    (2023, 6, 19, True, False),
+    (2023, 11, 25, False, False),
+])
+def test_applicable_company_rates(forms, year, company, rate, small, ring_fence):
+    forms['ct600'].update({
+        4: company, 30: date(year, 4, 1), 35: date(year + 1, 3, 31),
+        320: 10000 if ring_fence else None, 326: 0 if small else None, 329: small,
+        330: year, 340: rate, 440: None, 475: rate * 100,
+    })
+    del forms['ct600a']
+    _, totals = prepare_ct600a(forms, today=AS_OF)
+    assert totals[525] == f'{rate * 100}.00'
+
+
+@pytest.mark.parametrize(('company', 'rate'), [
+    (0, 0.19), (0, 19), (0, 30), (1, 25), (2, 19), (6, 20), (11, 19),
+])
+def test_invalid_rates_fail_even_if_tax_arithmetic_matches(forms, company, rate):
+    forms['ct600'].update({4: company, 326: None, 329: None, 340: rate,
+                           440: rate * 100, 475: rate * 100})
+    with pytest.raises(BundleCreationError, match='340.*FY 2023'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_rate_checked_in_each_financial_year_and_row(forms):
+    calendar_period(forms, 2022)
+    forms['ct600a'].update({20: 662.50, 25: None})
+    forms['ct600'].update({385: 7000, 400: 534, 405: 25, 440: None, 475: None})
+    with pytest.raises(BundleCreationError, match='405.*FY 2022'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+@pytest.mark.parametrize(('fields', 'error'), [
+    ({326: None}, '329 requires'),
+    ({326: 0, 327: 0, 328: 0}, '326 cannot'),
+    ({326: None, 327: 1}, '327 and 328'),
+    ({326: None, 328: 0}, '327 and 328'),
+    ({326: -1}, '326 must'),
+    ({326: 1.5}, '326 must'),
+    ({326: True}, '326 must'),
+    ({4: 2, 340: 25}, '329 is not available'),
+    ({30: '2022-04-01', 35: '2023-03-31', 330: 2022}, '326.*329'),
+])
+def test_associated_company_constraints(forms, fields, error):
+    del forms['ct600a']
+    forms['ct600'].update(fields)
+    with pytest.raises(BundleCreationError, match=error):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_paired_counts_preserve_zero_in_first_year(forms, test_config, schema):
+    calendar_period(forms, 2025)
+    del forms['ct600a'][25]
+    forms['ct600'].update({326: None, 327: 0, 328: 1})
+    ctr = render(forms, test_config, schema)
+    counts = ctr.find('.//ct:AssociatedCompaniesFinancialYears', NS)
+    assert counts.findtext('ct:FirstYear', namespaces=NS) == '0'
+    assert counts.findtext('ct:SecondYear', namespaces=NS) == '1'
+
+
+@pytest.mark.parametrize('relief', [2500, 2500.01])
+def test_marginal_relief_must_be_less_than_gross_tax(forms, relief):
+    forms['ct600'].update({340: 25, 435: relief, 440: 0, 475: 0})
+    with pytest.raises(BundleCreationError, match='435 must be less than box 430'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_marginal_relief_requires_entitlement_indicator(forms):
+    forms['ct600'].update({329: False, 340: 25, 435: 100, 440: 2400, 475: 2400})
+    with pytest.raises(BundleCreationError, match='435 requires box 329'):
+        prepare_ct600a(forms, today=AS_OF)

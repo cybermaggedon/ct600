@@ -87,7 +87,7 @@ ct600:
   140:  true
 
   # CT600K - Restitution
-  141:  true
+  141:
 
   # CT600L - R&D
   142:  true
@@ -361,10 +361,10 @@ ct600:
   526: 1241224.14
 
   # Restitution tax
-  527: 1241224.14
+  527:
 
   # Self-assessment of tax payable
-  528: 3723814.54
+  528: 2482590.40
 
   # Research and Development credit
   530: 1000000.00

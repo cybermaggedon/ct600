@@ -245,7 +245,7 @@ ct600a:
   # A50: one row per later event, including its accounting period end.
   50:
     # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
-  # A75: outstanding at period end, including earlier periods (defaults to A15)
+  # A75: defaults to the aggregate A10 balance; include earlier periods if applicable
   75:
   # Only needed if the loan tax rate changed during the return period:
   20:  # tax chargeable

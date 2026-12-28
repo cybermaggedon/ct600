@@ -473,7 +473,7 @@ class Computations:
             Definition(130, "CT600H - Cross-border royalties"),
             Definition(135, "CT600I - Ring fence trades"),
             Definition(140, "CT600J - Tax avoidance schemes"),
-            Definition(141, "CT600K - Restitution"),
+            Definition(141, "CT600K - Restitution (unsupported; leave blank)"),
             Definition(142, "CT600L - R&D"),
             Definition(143, "CT600M - Freeports"),
             Definition(144, "CT600N - Residential property developer tax"),
@@ -535,7 +535,7 @@ class Computations:
             Definition(326, "Number of associated companies in this period"),
             Definition(327, "Number of associated companies in the 1st FY"),
             Definition(328, "Number of associated companies in the 2nd FY"),
-            Definition(329, "Chargeable at the small profit rate"),
+            Definition(329, "Chargeable at the small profits rate or entitled to marginal relief"),
             Definition(330, "FY1").set(self.fy1()),
             Definition(335, "FY1 Profit 1").set(self.fy1_profit()),
             Definition(340, "FY1 Rate of Tax 1").set(self.fy1_tax_rate()),
@@ -595,7 +595,7 @@ class Computations:
                 self.tax_payable()
             ),
             Definition(526, "Coronavirus support schemes overpayment now due"),
-            Definition(527, "Restitution tax"),
+            Definition(527, "Restitution tax (CT600K unsupported; leave blank)"),
             Definition(528, "Self-assessment of tax payable").set(
                 self.tax_payable()
             ),

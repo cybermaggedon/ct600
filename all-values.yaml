@@ -87,7 +87,7 @@ ct600:
   140:  true
 
   # CT600K - Restitution
-  141:  true
+  141:
 
   # CT600L - R&D
   142:  true
@@ -223,7 +223,7 @@ ct600:
   325: 103951
 
   # Number of associated companies in this period
-  326: 123
+  326:
 
   # Number of associated companies in the first financial year
   327: 123
@@ -386,10 +386,10 @@ ct600:
   526: 1241224.14
 
   # Restitution tax
-  527: 1241224.14
+  527:
 
   # Self-assessment of tax payable
-  528: 4977188.68
+  528: 3735964.54
 
   # Research and Development credit
   530: 1000000.00

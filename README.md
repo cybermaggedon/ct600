@@ -96,8 +96,10 @@ ct600a:
 
 * A5 is required, including when the answer is `false`. A10 lists the loans
   made in this period still outstanding at its end. A75 is the balance at
-  that date **before** subsequent repayments. Enter it separately if earlier
-  periods' loans are also outstanding; otherwise it defaults to A15.
+  that date **before** subsequent repayments. It defaults to the sum of
+  exact A10 balances with pence dropped **after** adding them. A15 instead
+  sums the whole-pound amounts reported for each account. Enter A75 in
+  whole pounds if earlier periods' loans are also outstanding.
 * Give each A10 account for the same name a distinct `account_id` (for
   example `director` and `expenses`). Repeat the same `name` and
   `account_id` in A25 and A50. The identifier is optional for a unique
@@ -129,20 +131,27 @@ ct600a:
   still checks 33.75%. To file early at that rate, enter A20 calculated at
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
-* Leave unused financial-year rows blank or zero. When a period crosses
+* A positive box 315 requires box 330 and a breakdown of the profits by
+  financial year. Enter percentage rates, for example `19`, not `0.19`.
+  Leave unused rows blank or zero. When a period crosses
   1 April, split box 315 by actual days, including both endpoints.
   Round the first year's share to the nearest pound (half up) and put
   the remainder in the second year. Each year's rate rows must add up
   to that share. Enter a year, zero profit and an applicable rate in
   any row for a required zero share, or to report associated companies
   with no profits. Leave box 535 blank, even if the amount is zero.
+* For the small profits rate from April 2023 or marginal relief, tick 329
+  if eligible and give the number of associated companies in 326 (including
+  zero), or use **both** 327 and 328 instead. Never use both methods.
+  Marginal relief (435) must be less than gross tax (430).
 * The XML includes the supplementary page, sets CT600 box 95, copies A80 to
   480 (including zero), and ticks 485 only for A70. Both ordinary CT600
   and CT600A returns reconcile the tax charge in 510 with 525 (less
-  Income Tax deducted, minimum zero) and 528 (plus 526 and 527).
-  Review Income Tax refunds, payable credits and repayment requests after
-  changing a loan. Conflicting figures stop generation, as do unsupported
-  Electricity Generator Levy (502 and 987) and AVEC/VGEC (541) entries.
+  Income Tax deducted, minimum zero) and 528 (plus 526). Review Income
+  Tax refunds, payable credits and repayment requests after changing a
+  loan. Conflicting figures stop generation, as do unsupported CT600K
+  restitution tax (141 and 527), Electricity Generator Levy (502 and 987)
+  and AVEC/VGEC (541) entries.
 * Quoted and unquoted decimal box keys, including `+515`, mean the same
   thing. Duplicate keys are rejected in both YAML and JSON.
 
