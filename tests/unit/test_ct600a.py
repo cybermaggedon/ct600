@@ -257,6 +257,34 @@ def test_late_relief_requires_period_containing_payment(forms, end):
         prepare_ct600a(forms, today=date(2027, 1, 1))
 
 
+@pytest.mark.parametrize('other_account', [False, True])
+@pytest.mark.parametrize('kind', ['repaid', 'released'])
+def test_a50_rejects_conflicting_period_ends_on_one_date(forms, other_account, kind):
+    name = 'Other Director' if other_account else 'Alex Jones'
+    if other_account:
+        forms['ct600a'][10].append({'name': name, 'amount': 1000})
+    rows = [
+        {'name': 'Alex Jones', 'repaid': 1000, 'date': '2025-01-01', 'period_end': '2025-03-31'},
+        {'name': name, kind: 1000, 'date': date(2025, 1, 1), 'period_end': '2025-12-31'},
+    ]
+    forms['ct600a'].update({25: None, 50: rows})
+    for order in (rows, rows[::-1]):
+        forms['ct600a'][50] = order
+        with pytest.raises(BundleCreationError, match='A50 row 2.*period_end.*2025-01-01'):
+            prepare_ct600a(forms, today=AS_OF)
+
+
+def test_a50_same_day_repayments_with_matching_period_ends_combine(forms, test_config, schema):
+    forms['ct600a'].update({25: None, 50: [
+        {'name': 'Alex Jones', 'repaid': 1200, 'date': '2025-01-01', 'period_end': '2025-03-31'},
+        {'name': 'Alex Jones', 'repaid': 800, 'date': date(2025, 1, 1), 'period_end': date(2025, 3, 31)},
+    ]})
+    ctr = render(forms, test_config, schema)
+    late = ctr.find(PAGE + '/ct:LoanLaterReliefNow', NS)
+    assert late.xpath('ct:Loan/ct:AmountRepaid/text()', namespaces=NS) == ['2000.00']
+    assert late.findtext('ct:ReliefDue', namespaces=NS) == '675.00'
+
+
 @pytest.mark.parametrize(('charge', 'relief'), [(650, 641.25), (675, 617.50), (650.02, 641.25)])
 def test_mixed_rate_relief_must_be_backed_by_advances(forms, charge, relief):
     calendar_period(forms, 2022)
@@ -293,6 +321,44 @@ def test_net_liability_fallback_is_serialized(forms, test_config, schema, relief
     expected = f'{1900 - relief:.2f}'
     assert ctr.findtext(CALC + 'ct:NetCorporationTaxLiability', namespaces=NS) == expected
     assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == expected
+
+
+@pytest.mark.parametrize('relief', [0, 125.25, 1900])
+def test_missing_440_is_emitted_before_adding_the_loan_charge(forms, test_config, schema, relief):
+    del forms['ct600a'][25]
+    main = forms['ct600']
+    del main[440]
+    main[475] = 1900 - relief
+    if relief:
+        main[445] = relief
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('ct:CompanyTaxCalculation/ct:NetCorporationTaxChargeable', namespaces=NS) == '1900.00'
+    assert ctr.findtext(CALC + 'ct:NetCorporationTaxLiability', namespaces=NS) == f'{1900 - relief:.2f}'
+    assert ctr.findtext(CALC + 'ct:LoansToParticipators', namespaces=NS) == '675.00'
+    assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == f'{2575 - relief:.2f}'
+
+
+def test_missing_440_includes_supplied_reliefs(forms, test_config, schema):
+    forms['ct600'].update({440: None, 445: 125, 470: 125, 475: 1775})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('.//ct:NetCorporationTaxChargeable', namespaces=NS) == '1900.00'
+    assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == '1775.00'
+
+
+@pytest.mark.parametrize('fields', [{435: 100}, {430: None}])
+def test_missing_440_rejects_conflicting_liability(forms, fields):
+    forms['ct600'].update({440: None, 475: 1900, **fields})
+    with pytest.raises(BundleCreationError, match='475 plus 470.*430 minus 435'):
+        prepare_ct600a(forms, today=AS_OF)
+
+
+def test_missing_440_is_emitted_for_zero_profit(forms, test_config, schema):
+    del forms['ct600a'][25]
+    forms['ct600'].update({155: 0, 165: 0, 315: 0, 326: None, 329: None, 330: None,
+                           335: None, 340: None, 345: None, 430: None, 440: None, 475: 0})
+    ctr = render(forms, test_config, schema)
+    assert ctr.findtext('ct:CompanyTaxCalculation/ct:NetCorporationTaxChargeable', namespaces=NS) == '0.00'
+    assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == '675.00'
 
 
 @pytest.mark.parametrize(('supplied', 'box'), [

@@ -156,6 +156,8 @@ def _relief(page, box, end, cutoff, today, rates, balances):
     """Build either A25–A45 (early) or A50–A70 (later relief due now)."""
     payments = {}
     releases = []
+    if box == 50:
+        period_ends = {}
     for label, name, account_id, row in _rows(page, box):
         paid = _money(row['repaid'], label + ' repaid') if row.get('repaid') is not None else 0
         written = _pounds(row.get('released'), label + ' released')
@@ -170,6 +172,9 @@ def _relief(page, box, end, cutoff, today, rates, balances):
             period_end = form_date(row.get('period_end'), label + ' period_end')
             if not _within_year(when, period_end):
                 raise BundleCreationError(f'{label}: period_end must close a period containing the repayment')
+            # The period belongs to the company, not to an individual loan.
+            if period_ends.setdefault(when, period_end) != period_end:
+                raise BundleCreationError(f'{label}: conflicting period_end for {when}')
             # CTA 2010 s458(5): the second nine-month clock starts at the
             # end of the repayment period, not the date of the payment.
             due_on = _nine_months_after(period_end) + timedelta(days=1)
@@ -255,16 +260,18 @@ def _linked_tax(main, payable):
         _check(main, box, value, 'CT600 box ')
         totals[box] = value
 
+    if main.get(470) is None or main.get(440) is None:
+        subtotal(470, (445, 450, 465))
     if main.get(440) is None:
         if main.get(475) is None and main.get(315):
             raise BundleCreationError('Supply box 475 or 440 when including CT600A')
-        net = amount(475)
-    else:
-        if main.get(470) is None:
-            subtotal(470, (445, 450, 465))
-        net = amount(440) - amount(470)
-        if net < 0:
-            raise BundleCreationError('CT600 box 470 cannot exceed box 440')
+        # 440 is mandatory, and must agree with both sides of the assessment.
+        totals[440] = amount(475) + amount(470)
+        if totals[440] != amount(430) - amount(435):
+            raise BundleCreationError('CT600 box 475 plus 470 must equal box 430 minus 435')
+    net = amount(440) - amount(470)
+    if net < 0:
+        raise BundleCreationError('CT600 box 470 cannot exceed box 440')
     if main.get(500) is None and any(main.get(box) for box in (490, 495, 496, 497)):
         subtotal(500, (490, 495, 496, 497))
     if main.get(526) is None:

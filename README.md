@@ -110,7 +110,9 @@ ct600a:
   s458](https://www.legislation.gov.uk/ukpga/2010/4/section/458), relief is
   available only after nine months from that date. For example, a repayment
   on 30 November 2026 with `period_end: 2026-12-31` qualifies from 1 October
-  2027. This extra date is checked locally, not sent to HMRC.
+  2027. All A50 events on the same date must have the same `period_end`,
+  even on different loan accounts. This date is checked locally, not sent
+  to HMRC.
   For both A25 and A50, claim by 31 March four years after the end of
   the UK financial year of repayment, release or write-off. For example,
   the deadline for a November 2021 repayment was 31 March 2026.
@@ -132,11 +134,15 @@ ct600a:
   exactly 33.75% of A15. The same rate will apply to relief. If the new
   rate applies, you must amend the return after 6 April 2027.
 * The XML includes the supplementary page, sets CT600 box 95, copies
-  A80 to 480 (including zero) and ticks 485 only for A70. Supply the
-  main liability in 475, or 440 and the applicable reliefs. The generator
-  includes the loan charge in 510, 525 and 528 and checks any supplied
-  totals, payable credits, tax outstanding and repayment requests.
-  It does not determine your taxable profits or marginal relief.
+  A80 to 480 (including zero) and ticks 485 only for A70. Supply box 440
+  and any reliefs, or supply the net liability in 475 and the reliefs.
+  If 440 is blank, the generator writes 475 plus 470 to 440. This must
+  agree with 430 minus 435, so still supply 430 for positive tax. The
+  generator calculates or checks 470 from 445, 450 and 465.
+* The loan charge is included in 510, 525 and 528, not in 440. The
+  generator checks supplied totals, payable credits, tax outstanding
+  and repayment requests. It does not determine your taxable profits
+  or marginal relief.
 
 Check the return locally with `--output-ct` before submitting. CT600A does
 not require a separate PDF attachment.
