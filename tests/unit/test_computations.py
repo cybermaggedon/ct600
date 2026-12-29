@@ -550,6 +550,7 @@ class TestComputations:
             patch.object(mock_computations, 'end', return_value="2023-12-31"),
             patch.object(mock_computations, 'turnover_revenue', return_value=1000000),
             patch.object(mock_computations, 'net_trading_profits', return_value=70000),
+            patch.object(mock_computations, 'non_trading_loan_profits', return_value=None),
             patch.object(mock_computations, 'profits_before_other_deductions_and_reliefs', return_value=65000),
             patch.object(mock_computations, 'profits_before_charges_and_group_relief', return_value=60000),
             patch.object(mock_computations, 'total_profits_chargeable_to_corporation_tax', return_value=55000),
@@ -562,6 +563,9 @@ class TestComputations:
             patch.object(mock_computations, 'fy2_tax_rate', return_value=None),
             patch.object(mock_computations, 'fy2_tax', return_value=None),
             patch.object(mock_computations, 'corporation_tax_chargeable', return_value=10450),
+            patch.object(mock_computations, 'marginal_relief', return_value=None),
+            patch.object(mock_computations, 'corporation_tax_chargeable_payable', return_value=10450),
+            patch.object(mock_computations, 'net_corporation_tax_payable', return_value=10450),
             patch.object(mock_computations, 'tax_chargeable', return_value=10450),
             patch.object(mock_computations, 'tax_payable', return_value=10450),
             patch.object(mock_computations, 'sme_rnd_expenditure_deduction', return_value=25000),
@@ -634,7 +638,7 @@ class TestComputationsConstants:
         """Test that namespace constants are correctly defined."""
         from ct600.computations import CT_NS, CORE_NS
         
-        assert CT_NS == "http://www.hmrc.gov.uk/schemas/ct/comp/2024-01-01"
+        assert CT_NS == "http://www.hmrc.gov.uk/schemas/ct/comp/2025-01-01"
         assert CORE_NS == "http://xbrl.frc.org.uk/fr/2025-01-01/core"
 
 
@@ -644,7 +648,7 @@ class TestComputationsIntegration:
     def test_qname_creation(self):
         """Test QName creation with namespaces."""
         qname1 = ET.QName(CT_NS, "CompanyName")
-        assert str(qname1) == "{http://www.hmrc.gov.uk/schemas/ct/comp/2024-01-01}CompanyName"
+        assert str(qname1) == "{http://www.hmrc.gov.uk/schemas/ct/comp/2025-01-01}CompanyName"
 
         qname2 = ET.QName(CORE_NS, "TurnoverRevenue")
         assert str(qname2) == "{http://xbrl.frc.org.uk/fr/2025-01-01/core}TurnoverRevenue"
