@@ -13,7 +13,7 @@ DEFAULT_SUBMISSION_URL = "https://transaction-engine.tax.service.gov.uk/submissi
 DEFAULT_GATEWAY_TEST = "1"
 
 # Timeout settings
-SUBMISSION_TIMEOUT_SECONDS = 120
+SUBMISSION_TIMEOUT_SECONDS = 10 * 60
 
 # XML namespace constants
 XBRL_LINKBASE_NS = "http://www.xbrl.org/2003/linkbase"

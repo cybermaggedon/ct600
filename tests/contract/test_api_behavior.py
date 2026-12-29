@@ -198,16 +198,3 @@ class TestResponseTimingContract:
         # All should be convertible to float seconds
         for interval in valid_intervals:
             assert float(interval) > 0
-    
-    def test_timeout_handling_contract(self):
-        """Test timeout behavior contracts."""
-        # Contract: Clients should timeout after reasonable period
-        max_polling_time = 120  # 2 minutes
-        poll_interval = 1  # 1 second
-        
-        max_polls = max_polling_time / poll_interval
-        assert max_polls == 120
-        
-        # This documents the expected timeout behavior
-        assert max_polling_time > 0
-        assert poll_interval > 0
