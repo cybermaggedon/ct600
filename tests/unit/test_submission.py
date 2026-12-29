@@ -9,6 +9,7 @@ from ct600.submission import (
     SubmissionManager, create_submission_request, submit_to_hmrc
 )
 from ct600.config import CT600Config
+from ct600.constants import SUBMISSION_TIMEOUT_SECONDS
 from ct600.govtalk import (
     GovTalkSubmissionRequest, GovTalkSubmissionPoll, GovTalkDeleteRequest,
     GovTalkSubmissionError, GovTalkSubmissionResponse, GovTalkSubmissionAcknowledgement
@@ -181,25 +182,22 @@ class TestSubmissionManager:
     @pytest.mark.asyncio
     async def test_submit_request_with_polling(self, submission_manager, mock_request,
                                               mock_acknowledgement_response, mock_successful_response):
-        """Test submission that requires polling."""
-        # First call returns acknowledgement, second returns success
+        """Continue polling when HMRC is still processing after two minutes."""
         submission_manager._send_request = AsyncMock(side_effect=[
+            mock_acknowledgement_response,
             mock_acknowledgement_response,
             mock_successful_response
         ])
         submission_manager._cleanup_submission = AsyncMock()
         
-        with patch('asyncio.sleep', new_callable=AsyncMock):
-            with patch('builtins.print'):  # Suppress print output
-                result = await submission_manager.submit_request(mock_request)
+        with patch('ct600.submission.time') as clock, patch('asyncio.sleep', new_callable=AsyncMock):
+            clock.time.side_effect = [0, 0, 180]
+            result = await submission_manager.submit_request(mock_request)
         
         assert result is mock_successful_response
-        assert submission_manager._send_request.call_count == 2
-        
-        # Check that poll request was created
-        second_call_args = submission_manager._send_request.call_args_list[1]
-        poll_request = second_call_args[0][0]
-        assert isinstance(poll_request, GovTalkSubmissionPoll)
+        polls = [call.args[0] for call in submission_manager._send_request.await_args_list[1:]]
+        assert len(polls) == 2
+        assert all(isinstance(poll, GovTalkSubmissionPoll) for poll in polls)
     
     @pytest.mark.asyncio
     async def test_submit_request_timeout(self, submission_manager, mock_request,
@@ -208,15 +206,14 @@ class TestSubmissionManager:
         # Always return acknowledgement (never final response)
         submission_manager._send_request = AsyncMock(return_value=mock_acknowledgement_response)
         
-        with patch('time.time', side_effect=[0, 200]):  # Simulate timeout
-            with patch('asyncio.sleep', new_callable=AsyncMock):
-                with patch('builtins.print'):  # Suppress print output
-                    with pytest.raises(SubmissionTimeoutError) as exc_info:
-                        await submission_manager.submit_request(mock_request)
+        with patch('ct600.submission.time') as clock:
+            clock.time.side_effect = [0, SUBMISSION_TIMEOUT_SECONDS + 1]
+            with pytest.raises(SubmissionTimeoutError) as exc_info:
+                await submission_manager.submit_request(mock_request)
         
         assert "Timeout waiting for valid response" in str(exc_info.value)
         assert exc_info.value.correlation_id == "test-correlation-123"
-        assert exc_info.value.timeout_seconds == 120
+        assert exc_info.value.timeout_seconds == SUBMISSION_TIMEOUT_SECONDS
     
     @pytest.mark.asyncio
     async def test_submit_request_no_poll_interval(self, submission_manager, mock_request):

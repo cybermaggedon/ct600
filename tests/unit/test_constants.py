@@ -27,12 +27,6 @@ class TestConstants:
         assert HMRC_MESSAGE_CLASS == "HMRC-CT-CT600-TIL"
         assert SOFTWARE_NAME == "ct600"
     
-    def test_timeout_constants(self):
-        """Test timeout constants."""
-        assert isinstance(SUBMISSION_TIMEOUT_SECONDS, int)
-        assert SUBMISSION_TIMEOUT_SECONDS > 0
-        assert SUBMISSION_TIMEOUT_SECONDS == 120
-    
     def test_namespace_constants(self):
         """Test XML namespace constants."""
         assert XBRL_LINKBASE_NS == "http://www.xbrl.org/2003/linkbase"
