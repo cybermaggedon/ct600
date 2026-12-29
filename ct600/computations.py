@@ -457,10 +457,10 @@ class Computations:
             Definition(70, "Compensating adjustment claimed"),
             Definition(75, "Company qualifies for SME exemption"),
             Definition(
-                80, "Attached accounts and computations for this period"
+                80, "Fallback for attachments without period dates: this return period"
             ).set(True),
             Definition(
-                85, "Attached accounts and computations for a different period"
+                85, "Fallback for attachments without period dates: a different period"
             ),
             Definition(90, "Reason for not attaching accounts"),
             Definition(95, "CT600A - Loans and arrangements"),

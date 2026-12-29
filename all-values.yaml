@@ -47,10 +47,10 @@ ct600:
   # Company qualifies for SME exemption
   75: true
 
-  # Attached accounts and computations for this period
+  # Fallback for attachments without period dates: this return period
   80: true
 
-  # Attached accounts and computations for a different period
+  # Fallback for attachments without period dates: a different period
   85: true
 
   # Reason for not attaching accounts

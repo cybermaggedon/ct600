@@ -2,6 +2,7 @@
 
 from lxml import etree as ET
 import base64
+from .ixbrl import attachment_period
 from . computations import Computations
 import sys
 
@@ -65,6 +66,22 @@ class Box:
 
         return value
 
+class _PeriodFlag(Box):
+    """One of the two yes-only indicators for an individual attachment."""
+
+    def __init__(self, number, selected):
+        super().__init__(number, kind="yes")
+        self.selected = selected
+
+    def present(self, obj):
+        if self.selected is None:
+            return super().present(obj)
+        return self.id == self.selected
+
+    def get(self, obj):
+        return "yes"
+
+
 class Fixed(Box):
     def __init__(self, value, kind=None):
         self.value = value
@@ -94,6 +111,19 @@ class InputBundle:
         val = self.form_values["ct600"][num]
         if val is None: return ""
         return str(val)
+
+    def _attachment_summary(self, kind, data):
+        if self.form_values["ct600"].get(90):
+            return {f"No{kind}Reason": Box(90)}
+
+        period = attachment_period(kind, data)
+        selected = None
+        if period is not None:
+            selected = 80 if period == (self.date(30), self.date(35)) else 85
+        return {
+            f"ThisPeriod{kind}": _PeriodFlag(80, selected),
+            "DifferentPeriod": _PeriodFlag(85, selected),
+        }
 
     def irheader(self):
 
@@ -170,16 +200,8 @@ class InputBundle:
                     "Adjustment": Box(70, kind="yesno"),
                     "SME": Box(75, kind="yesno"),
                 },
-                "Accounts": {
-                    "ThisPeriodAccounts": Box(80, kind="yesno"),
-                    "DifferentPeriod": Box(85, kind="yesno"),
-                    "NoAccountsReason": Box(90),
-                },
-                "Computations": {
-                    "ThisPeriodComputations": Box(80, kind="yesno"),
-                    "DifferentPeriod": Box(85, kind="yesno"),
-                    "NoComputationsReason": Box(90),
-                },
+                "Accounts": self._attachment_summary("Accounts", self.accts),
+                "Computations": self._attachment_summary("Computations", self.comps),
                 "SupplementaryPages": {
                     "CT600A": Box(95, kind="yesno"),
                     "CT600B": Box(100, kind="yesno"),

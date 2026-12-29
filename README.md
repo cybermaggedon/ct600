@@ -40,10 +40,15 @@ See [Company Tax Returns](https://www.gov.uk/company-tax-returns) and
 This is based on my understand of HMRC's requirements, this is not advice you
 should use in isolation.  Go and read the documentation above.
 
-The accounts file needs to match what HMRC expect.  `ct600` does not parse
-this file in any way, so it just needs to match what HMRC expect, which is
-basically you submit what you would be submitted to Companies House
-at annual filing.
+Supply the full accounts prepared for members, not a filleted Companies
+House copy. When building the return, `ct600` compares each attachment's
+start and end dates with boxes 30 and 35 separately. For example, if your
+first accounts start before trading began but the computations cover the
+return period, it reports 85A for accounts and 80B for computations.
+
+Leave boxes 80 and 85 alone when both documents have tagged dates. They
+are only used for a document with neither period date. A missing half of
+a date pair, invalid dates or conflicting dates stop the return.
 
 The tax computations file needs to include computations data as well as
 detailed profit and loss (DPL).

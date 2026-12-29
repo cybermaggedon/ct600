@@ -2,11 +2,13 @@
 
 import pytest
 import base64
+from datetime import date
 from unittest.mock import Mock, patch, MagicMock
 from lxml import etree as ET
 
 from ct600.corptax import Box, Fixed, InputBundle
 from ct600.computations import Computations
+from ct600.exceptions import BundleCreationError
 
 class TestBox:
     """Test the Box class functionality."""
@@ -406,6 +408,84 @@ class TestInputBundle:
         assert to_date is not None
         assert to_date.text == "2023-12-31"
     
+    @pytest.mark.parametrize("flags", [{}, {80: True, 85: False}])
+    @pytest.mark.parametrize("report_start, return_end, accounts, computations", [
+        ("06 April 2025", "2026-03-31", "ThisPeriodAccounts", "ThisPeriodComputations"),
+        ("30 March 2025", "2026-03-31", "DifferentPeriod", "ThisPeriodComputations"),
+        ("06 April 2025", "2026-03-30", "ThisPeriodAccounts", "DifferentPeriod"),
+        ("30 March 2025", "2026-03-30", "DifferentPeriod", "DifferentPeriod"),
+    ])
+    def test_attachment_periods(self, flags, report_start, return_end, accounts, computations):
+        main = {
+            3: "1234567890", 4: 0, 30: date(2025, 4, 6), 35: "2026-03-31", 315: 0, **flags,
+        }
+        accts = f"""
+            <html xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+                  xmlns:b="http://xbrl.frc.org.uk/cd/2025-01-01/business"
+                  xmlns:other="urn:unrelated"
+                  xmlns:t="http://www.xbrl.org/inlineXBRL/transformation/2011-07-31">
+              <ix:nonNumeric name="other:StartDateForPeriodCoveredByReport">2000-01-01</ix:nonNumeric>
+              <ix:nonNumeric name="b:StartDateForPeriodCoveredByReport"
+                  format="t:datedaymonthyearen">{report_start}</ix:nonNumeric>
+              <ix:nonNumeric name="b:EndDateForPeriodCoveredByReport">2026-03-31</ix:nonNumeric>
+              <ix:nonNumeric name="b:EndDateForPeriodCoveredByReport"
+                  format="t:datedaymonthyearen">31&#160;March&#160;2026</ix:nonNumeric>
+            </html>""".encode()
+        comps = f"""
+            <html xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+                  xmlns:c="http://www.hmrc.gov.uk/schemas/ct/comp/2025-01-01">
+              <ix:nonNumeric name="c:PeriodOfAccountStartDate">2025-03-30</ix:nonNumeric>
+              <ix:nonNumeric name="c:PeriodOfAccountEndDate">2026-03-31</ix:nonNumeric>
+              <ix:nonNumeric name="c:StartOfPeriodCoveredByReturn">2025-04-06</ix:nonNumeric>
+              <ix:nonNumeric name="c:EndOfPeriodCoveredByReturn">{return_end}</ix:nonNumeric>
+            </html>""".encode()
+        bundle = InputBundle(comps, accts, {"ct600": main}, {}, {})
+        summary = bundle.get_return().find(".//{*}ReturnInfoSummary")
+        for name, expected in (("Accounts", accounts), ("Computations", computations)):
+            section = summary.find("{*}" + name)
+            assert [(ET.QName(n).localname, n.text) for n in section] == [(expected, "yes")]
+
+    def test_only_undated_attachment_uses_form_flags(self, sample_bundle):
+        sample_bundle.form_values["ct600"].update({80: False, 85: True})
+        sample_bundle.accts = b"""
+            <html xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+                  xmlns:b="http://xbrl.frc.org.uk/cd/2024-01-01/business">
+              <ix:nonNumeric name="b:StartDateForPeriodCoveredByReport">2023-01-01</ix:nonNumeric>
+              <ix:nonNumeric name="b:EndDateForPeriodCoveredByReport">2023-12-31</ix:nonNumeric>
+            </html>"""
+        summary = sample_bundle.get_return().find(".//{*}ReturnInfoSummary")
+        assert summary.findtext("{*}Accounts/{*}ThisPeriodAccounts") == "yes"
+        assert summary.findtext("{*}Computations/{*}DifferentPeriod") == "yes"
+        assert summary.find("{*}Computations/{*}ThisPeriodComputations") is None
+
+    @pytest.mark.parametrize("dates, error", [
+        (["2023-01-01"], "missing.*EndDate"),
+        (["2023-02-29"], "invalid.*StartDate"),
+        (["2023-01-01", "2023-01-02"], "conflicting.*StartDate"),
+    ])
+    def test_bad_report_dates_do_not_use_seeded_flag(self, sample_bundle, dates, error):
+        sample_bundle.form_values["ct600"][80] = True
+        facts = "".join(
+            f'<ix:nonNumeric name="b:StartDateForPeriodCoveredByReport">{d}</ix:nonNumeric>'
+            for d in dates
+        )
+        sample_bundle.accts = f"""
+            <html xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+                  xmlns:b="http://xbrl.frc.org.uk/cd/2025-01-01/business">{facts}</html>
+        """.encode()
+        with pytest.raises(BundleCreationError, match=f"Accounts: {error}"):
+            sample_bundle.get_return()
+
+    def test_reversed_computation_period(self, sample_bundle):
+        sample_bundle.comps = b"""
+            <html xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+                  xmlns:c="http://www.hmrc.gov.uk/schemas/ct/comp/2024-01-01">
+              <ix:nonNumeric name="c:StartOfPeriodCoveredByReturn">2023-12-31</ix:nonNumeric>
+              <ix:nonNumeric name="c:EndOfPeriodCoveredByReturn">2023-01-01</ix:nonNumeric>
+            </html>"""
+        with pytest.raises(BundleCreationError, match="Computations: period starts after"):
+            sample_bundle.get_return()
+
     def test_get_return_encoded_xbrl_documents(self, sample_bundle):
         """Test that XBRL documents are properly base64 encoded."""
         tree = sample_bundle.get_return()
