@@ -260,8 +260,7 @@ def _linked_tax(main, payable):
         _check(main, box, value, 'CT600 box ')
         totals[box] = value
 
-    if main.get(470) is None or main.get(440) is None:
-        subtotal(470, (445, 450, 465))
+    subtotal(470, (445, 450, 465))
     if main.get(440) is None:
         if main.get(475) is None and main.get(315):
             raise BundleCreationError('Supply box 475 or 440 when including CT600A')

@@ -323,6 +323,22 @@ def test_net_liability_fallback_is_serialized(forms, test_config, schema, relief
     assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == expected
 
 
+@pytest.mark.parametrize('reliefs', [{445: 100}, {445: 40.25, 450: 30.50, 465: 29.25}])
+def test_box_470_checked_even_when_440_is_supplied(forms, test_config, schema, reliefs):
+    del forms['ct600a'][25]
+    main = forms['ct600']
+    main.update({440: 1900, 470: 0, 475: None, **reliefs})
+    with pytest.raises(BundleCreationError, match='box 470 must equal 100[.]00'):
+        prepare_ct600a(forms, today=AS_OF)
+
+    for subtotal in (None, 100):
+        main[470] = subtotal
+        ctr = render(forms, test_config, schema)
+        assert ctr.findtext('.//ct:TotalReliefsAndDeductions', namespaces=NS) == '100.00'
+        assert ctr.findtext(CALC + 'ct:NetCorporationTaxLiability', namespaces=NS) == '1800.00'
+        assert ctr.findtext(CALC + 'ct:TaxChargeable', namespaces=NS) == '2475.00'
+
+
 @pytest.mark.parametrize('relief', [0, 125.25, 1900])
 def test_missing_440_is_emitted_before_adding_the_loan_charge(forms, test_config, schema, relief):
     del forms['ct600a'][25]
