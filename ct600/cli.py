@@ -230,7 +230,28 @@ class CT600CLI:
             else:
                 print(f"  {definition.box}: {definition.value}")
         
-        print()
+        print("""
+# Optional CT600A (box 95). Leave blank if not applicable.
+ct600a:
+  # A5: any loans repaid, released or written off within the period? true/false
+  5:
+  # A10: enter exact balances. Use distinct account_id values for repeated names.
+  10:
+    # - {name: , account_id: , amount: }
+  # A25: one row per actual repayment or release, with its own date.
+  # Use the A10 name and account_id. Eligibility is checked before grouping.
+  25:
+    # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD}
+  # A50: one row per later event, including its accounting period end.
+  50:
+    # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
+  # A75: defaults to the aggregate A10 balance; include earlier periods if applicable
+  75:
+  # Only needed if the loan tax rate changed during the return period:
+  20:  # tax chargeable
+  45:  # relief on A25
+  70:  # relief on A50
+""")
     
     def output_ct_message(self, args: argparse.Namespace) -> None:
         """Output CT message XML without submitting.

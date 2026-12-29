@@ -757,3 +757,14 @@ ct600:
   # Status
   985: Director
 
+# Optional supplementary page: see README for CT600A box numbers.
+ct600a:
+  5:
+  10:
+    # - {name: , account_id: , amount: }
+  # Enter each repayment separately, not the total and last date.
+  25:
+    # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD}
+  50:
+    # - {name: , account_id: , repaid: , released: , date: YYYY-MM-DD, period_end: YYYY-MM-DD}
+  75:

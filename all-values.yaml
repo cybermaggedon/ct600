@@ -18,10 +18,10 @@ ct600:
   8: true
 
   # Start of return
-  30: 2020-01-01
+  30: 2024-01-01
 
   # End of return
-  35: 2020-12-31
+  35: 2024-12-31
 
   # Repayments this period
   40: true
@@ -302,10 +302,10 @@ ct600:
   435: 1241224.14
 
   # Corporation Tax chargeable
-  440: 142.12
+  440: 183000.00
 
   # Community Investment relief
-  445: 11224.22
+  445: 46219.23
 
   # Double Taxation Relief
   450: 124214.51
@@ -321,7 +321,7 @@ ct600:
   465: 12424.14
 
   # Total reliefs and deduction in terms of tax
-  470: 11224.14
+  470: 182857.88
 
   # CJRS and Job Support Scheme received
   471: 1241224.14
@@ -342,23 +342,23 @@ ct600:
   475: 142.12
 
   # Tax payable on loans and arrangements to participators
-  480: 12224.14
+  480: 12150.00
 
   # Put an X in box 485 if you completed box A70 in the supplementary pages
   # CT600A
   485: true
 
   # CFC tax payable
-  490: 1241224.14
+  490:
 
   # Bank Levy payable
-  495: 1241224.14
+  495: 800000.00
 
   # Bank surcharge payable
-  496: 1241224.14
+  496: 441224.14
 
   # Residential Property Developer Tax repayable
-  497: 12412414.41
+  497:
 
   # CFC tax and bank Levy payable
   500: 1241224.14
@@ -367,62 +367,62 @@ ct600:
   501: 1241224.14
 
   # Supplementary charge (ring fence trades) payable
-  505: 1241224.14
+  505:
 
   # Tax chargeable
-  510: 142.12
+  510: 2494740.40
 
   # Income Tax deducted from gross income included in profits
-  515: 1241224.14
+  515:
 
   # Income Tax repayable to the company
-  520: 1241224.14
+  520:
 
   # Self-assessment of tax payable before restitution tax and coronavirus
   # support scheme overpayments
-  525: 1241224.14
+  525: 2494740.40
 
   # Coronavirus support schemes overpayment now due
   526: 1241224.14
 
   # Restitution tax
-  527: 1241224.14
+  527:
 
   # Self-assessment of tax payable
-  528: 142.12
+  528: 3735964.54
 
   # Research and Development credit
-  530: 1241224.14
+  530:
 
   # Not currently used
-  535: 1241224.14
+  535:
 
   # Creative tax credit
-  540: 1241224.14
+  540:
 
   # Total of R&D credit and creative tax credit
-  545: 1241224.14
+  545:
 
   # Land remediation tax credit
-  550: 1241224.14
+  550: 2241224.14
 
   # Life assurance company tax credit
-  555: 1241224.14
+  555: 241224.14
 
   # Total land remediation and life assurance company tax credit
-  560: 1241224.14
+  560: 2482448.28
 
   # Capital allowances first-year tax credit
-  565: 1241224.14
+  565:
 
   # Surplus Research and Development credits or creative tax credit payable
-  570: 1241224.14
+  570:
 
   # Land remediation or life assurance company tax credit payable
-  575: 1241224.14
+  575: 0.00
 
   # Capital allowances first-year tax credit payable
-  580: 1241224.14
+  580:
 
   # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
   # included
@@ -438,10 +438,10 @@ ct600:
   595: 1241224.14
 
   # Tax outstanding
-  600: 1241224.14
+  600:
 
   # Tax overpaid including surplus or payable credits
-  605: 1241224.14
+  605: 1228932.02
 
   # Group tax refunds surrendered to this company
   610: 1241224.14
@@ -730,10 +730,10 @@ ct600:
   860: 91231244
 
   # Repayment of Corporation Tax
-  865: 91231244
+  865: 1228932.02
 
   # Repayment of Income Tax
-  870: 91231244
+  870:
 
   # Payable Research and Development Tax Credit
   875: 91231244
@@ -745,10 +745,10 @@ ct600:
   885: 91231244
 
   # Payable land remediation or life assurance company tax credit
-  890: 91231244
+  890:
 
   # Payable capital allowances first-year tax credit
-  895: 91231244
+  895:
 
   # The following amount is to be surrendered
   900: 91231244
@@ -802,8 +802,28 @@ ct600:
   975: Bunch McGochlan
 
   # Date
-  980: 2020-01-01
+  980: 2026-12-01
 
   # Status
   985: Director of Ops
 
+ct600a:
+  5: true
+  10:
+    - {name: Bunch McGochlan, amount: 40000}
+  15: 40000
+  20: 13500.00
+  25:
+    - {name: Bunch McGochlan, repaid: 1500, date: 2025-03-31}
+    - {name: Bunch McGochlan, released: 500, date: 2025-04-01}
+  30: 1500
+  35: 500
+  40: 2000
+  45: 675.00
+  50:
+    - {name: Bunch McGochlan, repaid: 2000, date: 2025-11-15, period_end: 2025-12-31}
+  55: 2000
+  65: 2000
+  70: 675.00
+  75: 40000
+  80: 12150.00

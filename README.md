@@ -74,6 +74,79 @@ all the boxes you want to fill in.
 
 See [CT600](https://www.gov.uk/government/publications/corporation-tax-company-tax-return-ct600-2015-version-3)
 
+### CT600A — loans to participators
+
+For a close company, put `ct600a:` alongside `ct600:` in the same form values
+file. Use the numbers after the A on [HMRC's CT600A supplementary page](https://www.gov.uk/guidance/supplementary-pages-ct600a-2015-version-3-close-company-loans-and-arrangements-to-confer-benefits-on-participators).
+Leave the section blank or omit it if it doesn't apply.
+
+For example, a £2,000 loan outstanding on 31 March 2026 and repaid in two
+instalments, with no repayments before the year end:
+
+```yaml
+ct600a:
+  5: false
+  10:
+    - {name: Sarah McAcre, amount: 2000}
+  25:
+    - {name: Sarah McAcre, repaid: 750, date: 2026-05-01}
+    - {name: Sarah McAcre, repaid: 1250, date: 2026-12-01}
+  75: 2000
+```
+
+* A5 is required, including when the answer is `false`. A10 lists the loans
+  made in this period still outstanding at its end. A75 is the balance at
+  that date **before** subsequent repayments. It defaults to the sum of
+  exact A10 balances with pence dropped **after** adding them. A15 instead
+  sums the whole-pound amounts reported for each account. Enter A75 in
+  whole pounds if earlier periods' loans are also outstanding.
+* Give each A10 account for the same name a distinct `account_id` (for
+  example `director` and `expenses`). Repeat the same `name` and
+  `account_id` in A25 and A50. The identifier is optional for a unique
+  name and is not sent to HMRC.
+* Use A25 for repayments within nine months of period end. For each later
+  repayment, release or write-off in A50, also supply `period_end`, the end
+  of the accounting period **in which it happened**. Under [CTA 2010
+  s458](https://www.legislation.gov.uk/ukpga/2010/4/section/458), relief is
+  available only after nine months from that date. For example, a repayment
+  on 30 November 2026 with `period_end: 2026-12-31` qualifies from 1 October
+  2027. All A50 events on the same date must have the same `period_end`,
+  even on different loan accounts. This date is checked locally, not sent
+  to HMRC.
+  For both A25 and A50, claim by 31 March four years after the end of
+  the UK financial year of repayment, release or write-off. For example,
+  the deadline for a November 2021 repayment was 31 March 2026.
+* **Enter one row per actual payment, release or write-off.** Do not enter
+  a combined amount with only the last date: it hides earlier deadlines.
+  Enter A10 `amount` and each `repaid` amount including any pence.
+  The generator checks dates and the exact balance remaining across
+  both tables. Only then are the amounts converted to whole pounds for
+  HMRC. Each table reports the total repaid and last payment date for
+  each account. Enter `released` in whole pounds, one row per event.
+* Totals and tax are calculated. For a period spanning a change in the
+  section 455 rate, supply A20 and any applicable A45 and A70 in pounds
+  and pence, using the rates when the loans were made. The repayments in
+  A25 and A50 together cannot exceed the advances at either rate. The
+  calculation uses 35.75% for new advances from 6 April 2026 and warns
+  when the online service cannot accept that rate. Until 6 April 2027,
+  [HMRC's online service](https://www.gov.uk/guidance/changes-and-issues-affecting-the-corporation-tax-online-service#loans-to-participators)
+  still checks 33.75%. To file early at that rate, enter A20 calculated at
+  exactly 33.75% of A15. The same rate will apply to relief. If the new
+  rate applies, you must amend the return after 6 April 2027.
+* The XML includes the supplementary page, sets CT600 box 95, copies
+  A80 to 480 (including zero) and ticks 485 only for A70. Supply box 440
+  and any reliefs, or supply the net liability in 475 and the reliefs.
+  If 440 is blank, the generator writes 475 plus 470 to 440. This must
+  agree with 430 minus 435, so still supply 430 for positive tax. The
+  generator calculates or checks 470 from 445, 450 and 465.
+* The loan charge is included in 510, 525 and 528, not in 440. The
+  generator checks supplied totals, payable credits, tax outstanding
+  and repayment requests. It does not determine your taxable profits
+  or marginal relief.
+
+Check the return locally with `--output-ct` before submitting. CT600A does
+not require a separate PDF attachment.
+
 ## Configuration
 
 Configuration is a JSON file passed via `--config`.  Three config files are

@@ -78,7 +78,8 @@ class Fixed(Box):
 
 class InputBundle:
 
-    def __init__(self, comps, accts, form_values, params, atts):
+    def __init__(self, comps, accts, form_values, params, atts, *, today=None):
+        self.today = today
         self.comps = comps
         self.accts = accts
         self.form_values = form_values
@@ -141,6 +142,13 @@ class InputBundle:
 
         comp_ixbrl = base64.b64encode(self.comps).decode("utf-8")
         accounts_ixbrl = base64.b64encode(self.accts).decode("utf-8")
+
+        from .ct600a import append_ct600a, prepare_ct600a
+
+        loans, linked = prepare_ct600a(self.form_values, today=self.today)
+        if loans:
+            linked[95] = "yes"
+            linked[485] = "yes" if "LoanLaterReliefNow" in loans else None
 
         mapping = {
             "CompanyInformation": {
@@ -574,6 +582,12 @@ class InputBundle:
 
                 elif isinstance(value, Box):
 
+                    if linked and not isinstance(value, Fixed) and value.id in linked:
+                        text = linked[value.id]
+                        if text is None:
+                            continue
+                        value = Fixed(text)
+
                     if value.present(self):
 
                         tag = "{%s}%s" % (ct_ns, key)
@@ -590,6 +604,9 @@ class InputBundle:
                             ET.SubElement(root, tag).text = eltval
 
         add_to_tree(ctr, mapping)
+
+        if loans:
+            append_ct600a(ctr.find("{%s}Declaration" % ct_ns), loans)
 
         irenv = ET.Element(
             "{%s}%s" % (ct_ns, "IRenvelope"), nsmap={"ct": ct_ns}
