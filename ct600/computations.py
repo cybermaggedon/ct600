@@ -464,7 +464,6 @@ class Computations:
             ),
             Definition(90, "Reason for not attaching accounts"),
             Definition(95, "CT600A - Loans and arrangements"),
-            Definition(96, "CT600P - Creative sector credits (unsupported; leave blank)"),
             Definition(100, "CT600B - Controlled foreign companies"),
             Definition(105, "CT600C - Group & consortium"),
             Definition(110, "CT600D - Insurance"),
@@ -472,9 +471,9 @@ class Computations:
             Definition(120, "CT600F - Tonnage tax"),
             Definition(125, "CT600G - Northern Ireland"),
             Definition(130, "CT600H - Cross-border royalties"),
-            Definition(135, "CT600I - Ring fence trades (unsupported; leave blank)"),
+            Definition(135, "CT600I - Ring fence trades"),
             Definition(140, "CT600J - Tax avoidance schemes"),
-            Definition(141, "CT600K - Restitution (unsupported; leave blank)"),
+            Definition(141, "CT600K - Restitution"),
             Definition(142, "CT600L - R&D"),
             Definition(143, "CT600M - Freeports"),
             Definition(144, "CT600N - Residential property developer tax"),
@@ -492,18 +491,18 @@ class Computations:
             Definition(170, "Bank, building society or other interest, and profits from non-trading loan relationships").set(
                 self.non_trading_loan_profits()
             ),
-            Definition(172, "Box 170 is net of a deficit carried back; specify loan_deficit_carry_back in loss_relief"),
+            Definition(172, "Box 170 net of carrying back deficit"),
             Definition(175, "Annual payments not otherwise charged to Corporation Tax and from which Income Tax has not been deducted"),
             Definition(180, "Non-exempt dividends or distributions from non-UK resident companies"),
             Definition(185, "Income from which Income Tax has been deducted"),
             Definition(190, "Income from a property business"),
-            Definition(195, "Net non-trading gain on intangible fixed assets (use 830 for a loss)"),
+            Definition(195, "Non-trading gains on intangible fixed assets"),
             Definition(200, "Tonnage Tax profits"),
             Definition(205, "Income not falling under any other heading"),
             Definition(210, "Gross chargeable gains"),
-            Definition(215, "Allowable losses used: eligible current, same-year, then eligible carried losses"),
+            Definition(215, "Allowable losses including losses brought forward"),
             Definition(220, "Net chargeable gains"),
-            Definition(225, "Trading losses brought forward against qualifying investment interest and dividends only"),
+            Definition(225, "Losses brought forward against certain investment income"),
             Definition(230, "Non-trade deficits on loan relationships (including interest), and derivative contracts (financial instruments) brought forward set against non-trading profits"),
             Definition(235, "Profits before other deductions and reliefs").set(
                 self.profits_before_other_deductions_and_reliefs()
@@ -512,13 +511,13 @@ class Computations:
             Definition(245, "Management expenses"),
             Definition(250, "UK property business losses for this or previous accounting period"),
             Definition(255, "Capital allowances for the purpose of management of the business"),
-            Definition(260, "Non-trade deficits used this period, up to the amount arising in box 795"),
+            Definition(260, "Non-trade deficits for this accounting period from loan relationships and derivative contracts (financial instruments)"),
             Definition(263, "Carried forward non-trade deficits from loan relationships and derivative contracts (financial instruments)"),
             Definition(265, "Non-trading losses on intangible fixed assets"),
             Definition(275, "Trading losses of this or a later accounting period"),
-            Definition(280, "Box 275 includes losses carried back; specify trading_loss_carry_back in loss_relief for mixed claims"),
+            Definition(280, "Put an X in box 280 if amounts carried back from later accounting periods are included in box 275"),
             Definition(285, "Trading losses carried forward and claimed against total profits"),
-            Definition(290, "Non-trade capital allowances; specify any capital_allowance_carry_back in loss_relief"),
+            Definition(290, "Non-trade capital allowances"),
             Definition(295, "Total of deductions and reliefs"),
             Definition(
                 300, "Profits before qualifying donations and group relief"
@@ -531,12 +530,12 @@ class Computations:
             Definition(315, "Profits chargeable to Corporation Tax").set(
                 self.total_profits_chargeable_to_corporation_tax()
             ),
-            Definition(320, "Ring fence profits (CT600I unsupported; leave blank)"),
+            Definition(320, "Ring fence profits included"),
             Definition(325, "Northern Ireland profits included"),
             Definition(326, "Number of associated companies in this period"),
-            Definition(327, "Associated companies in FY1 (only if counts differ across 1 April 2023)"),
-            Definition(328, "Associated companies in FY2 (use with 327, not 326)"),
-            Definition(329, "Chargeable at the small profits rate or entitled to marginal relief"),
+            Definition(327, "Number of associated companies in the 1st FY"),
+            Definition(328, "Number of associated companies in the 2nd FY"),
+            Definition(329, "Chargeable at the small profit rate"),
             Definition(330, "FY1").set(self.fy1()),
             Definition(335, "FY1 Profit 1").set(self.fy1_profit()),
             Definition(340, "FY1 Rate of Tax 1").set(self.fy1_tax_rate()),
@@ -560,7 +559,7 @@ class Computations:
             Definition(430, "Corporation Tax").set(
                 self.corporation_tax_chargeable()
             ),
-            Definition(435, "Marginal relief: sum of separately rounded financial-year amounts").set(self.marginal_relief()),
+            Definition(435, "Marginal relief").set(self.marginal_relief()),
             Definition(440, "Corporation Tax chargeable").set(
                 self.corporation_tax_chargeable_payable()
             ),
@@ -586,7 +585,7 @@ class Computations:
             Definition(497, "Residential Property Developer Tax repayable"),
             Definition(500, "CFC tax and bank Levy payable"),
             Definition(501, "EOGPL payable"),
-            Definition(505, "Ring fence supplementary charge (CT600I unsupported; leave blank)"),
+            Definition(505, "Supplementary charge (ring fence trades) payable"),
             Definition(510, "Tax chargeable").set(
                 self.tax_chargeable()
             ),
@@ -596,13 +595,17 @@ class Computations:
                 self.tax_payable()
             ),
             Definition(526, "Coronavirus support schemes overpayment now due"),
-            Definition(527, "Restitution tax (CT600K unsupported; leave blank)"),
+            Definition(527, "Restitution tax"),
             Definition(528, "Self-assessment of tax payable").set(
                 self.tax_payable()
             ),
-            Definition(530, "R&D credit (CT600L unsupported; leave blank)"),
+            Definition(530, "Research and Development credit")
+            #.set(
+#                self.sme_rnd_expenditure_deduction()
+            #)
+            ,
             Definition(535, "Not currently used"),
-            Definition(540, "Creative tax credit (CT600P unsupported; leave blank)"),
+            Definition(540, "Creative tax credit"),
             Definition(
                 545, "Total of R&D credit and creative tax credit"
             ),
@@ -613,9 +616,8 @@ class Computations:
             Definition(570, "Surplus Research and Development credits or creative tax credit payable"),
             Definition(575, "Land remediation or life assurance company tax credit payable"),
             Definition(580, "Capital allowances first-year tax credit payable       "),
-            Definition(585, "Ring fence Corporation Tax (CT600I unsupported; leave blank)"),
+            Definition(585, "Ring fence Corporation Tax included and 590 Ring fence supplementary charge included"),
             Definition(586, "NI Corporation Tax included"),
-            Definition(590, "Ring fence supplementary charge included (CT600I unsupported; leave blank)"),
             Definition(595, "Tax already paid (and not already repaid)"),
             Definition(600, "Tax outstanding"),
             Definition(605, "Tax overpaid including surplus or payable credits"),
@@ -625,7 +627,7 @@ class Computations:
             Definition(617, "Export: Yes — services"),
             Definition(618, "Export: No — neither"),
             Definition(620, "Franked investment income/exempt ABGH distributions"),
-            Definition(625, "51% group companies, including this company (quarterly payers through 31 March 2023)"),
+            Definition(625, "Number of 51% group companies"),
             Definition(630, "should have made (whether it has or not) instalment payments as a large company under the Corporation Tax (instalment Payments) Regulations 1998"),
             Definition(631, "Should have made (whether it has or not) instalment payments as a very large company under the Corporation Tax (instalment Payments) Regulations 1998"),
             Definition(635, "is within a group payments arrangement for the period"),
@@ -650,7 +652,7 @@ class Computations:
             Definition(690, "Annual investment allowance").set(
                 self.investment_allowance()
             ),
-            Definition(691, "Machinery/plant super-deduction — capital allowances on pre-April 2023 expenditure"),
+            Definition(691, "Machinery/plant super-deduction — Capital allowances"),
             Definition(692, "Machinery/plant super-deduction — Balancing charges"),
             Definition(693, "Machinery and plant — special rate allowance — Capital allowances"),
             Definition(694, "Machinery and plant — special rate allowance — Balancing charges"),
@@ -681,7 +683,7 @@ class Computations:
             Definition(740, "Business premises renovation - Capital allowances"),
             Definition(745, "Business premises renovation - Balancing charges"),
 
-            Definition(741, "Machinery and plant — super-deduction on pre-April 2023 expenditure"),
+            Definition(741, "Machinery and plant — super-deduction - Capital allowances"),
             Definition(742, "Machinery and plant — super-deduction - Balancing charges"),
             Definition(743, "Machinery and plant — special rate allowance - Capital allowances"),
             Definition(744, "Machinery and plant — special rate allowance - Balancing charges"),
@@ -703,7 +705,7 @@ class Computations:
             Definition(765, "Designated environmentally friendly machinery and plant"),
             Definition(770, "Machinery and plant on long-life assets and integral features"),
             Definition(771, "Structures and buildings"),
-            Definition(772, "Machinery and plant — qualifying super-deduction expenditure before 1 April 2023"),
+            Definition(772, "Machinery and plant — super-deduction"),
             Definition(773, "Machinery and plant — special rate allowance"),
             Definition(775, "Other machinery and plant"),
 
@@ -713,14 +715,14 @@ class Computations:
             ),
             Definition(785, "Losses of trades carried on wholly or partly in the UK (maximum available for surrender as group relief)"),
             Definition(790, "Losses of trades carried on wholly outside the UK (amount)"),
-            Definition(795, "Net non-trading loan relationship deficit for this period (use 170 for a profit)"),
+            Definition(795, "Non-trade deficits on loan relationships and derivative contracts (amount)"),
             Definition(800, "Non-trade deficits on loan relationships and derivative contracts (maximum available for surrender as group relief)"),
             Definition(805, "UK property business losses (amount)"),
             Definition(810, "UK property business losses (maximum available for surrender as group relief)"),
             Definition(815, "Overseas property business losses (amount)"),
             Definition(820, "Losses from miscellaneous transactions (amount)"),
-            Definition(825, "Current capital losses; if there are gains, give usable_current_capital_losses in loss_relief"),
-            Definition(830, "Current net non-trading loss on intangible fixed assets (use 195 for a gain)"),
+            Definition(825, "Capital losses (amount)"),
+            Definition(830, "Non-trading losses on intangible fixed assets (amount)"),
             Definition(835, "Non-trading losses on intangible fixed assets (maximum available for surrender as group relief)"),
             Definition(840, "Non-trade capital allowances (maximum available for surrender as group relief)"),
             Definition(845, "Qualifying donations (maximum available for surrender as group relief)"),
@@ -733,10 +735,9 @@ class Computations:
             Definition(860, "Small Repayments"),
             Definition(865, "Repayment of Corporation Tax"),
             Definition(870, "Repayment of Income Tax"),
-            Definition(875, "Payable R&D tax credit (CT600L unsupported; leave blank)"),
-            Definition(880, "Payable R&D expenditure credit (CT600L unsupported; leave blank)"),
-            Definition(885, "Payable creative tax credit (CT600P unsupported; leave blank)"),
-            Definition(886, "Payable AVEC/VGEC credit (CT600P unsupported; leave blank)"),
+            Definition(875, "Payable Research and Development Tax Credit"),
+            Definition(880, "Payable research and development expenditure credit"),
+            Definition(885, "Payable creative tax credit"),
             Definition(890, "Payable land remediation or life assurance company tax credit"),
             Definition(895, "Payable capital allowances first-year tax credit"),
             Definition(900, "The following amount is to be surrendered"),

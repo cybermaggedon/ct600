@@ -231,27 +231,6 @@ class CT600CLI:
                 print(f"  {definition.box}: {definition.value}")
         
         print("""
-# Optional local checks; copy any applicable amounts from your computations.
-# loss_relief:
-#   deductions_allowance:  # company total including statutory increases
-#   management_expenses:   # brought-forward amount included in box 245
-#   uk_dividends:          # qualifying taxable dividends included in box 205
-#   i_e_profit:                    # full I-E profit, both shares (type 5, boxes 225/230)
-#   trading_loss_carry_back:       # part of 275 from later periods (280)
-#   capital_allowance_carry_back:  # part of 290 from later periods
-#   loan_deficit_carry_back:       # amount deducted to arrive at 170 (172)
-#   capital_gains_before_april_2020:   # part of 210, for straddling periods
-#   capital_losses_before_april_2020:  # part of usable current losses before April 2020
-#   qualifying_lease_credits:      # CTA 2010 s269ZX
-#   insolvent_liquidation_gains:   # eligible net gains under s269ZWA
-#   usable_current_capital_losses: # eligible part of 825 when gains and losses coexist
-#   unused_capital_losses:         # opening pool of earlier years' losses
-#   usable_carried_capital_losses: # eligible part of that pool, if restricted
-#   gain_only_period:              # claim, provisional or alternative (ss269ZYA/B)
-#   annual_allowance_used:         # earlier company/group use of this FY's £5m
-#   same_year_capital_losses:      # separate gain-only source periods, independent of s269ZYA
-#     - {start: YYYY-MM-DD, end: YYYY-MM-DD, amount: }
-
 # Optional CT600A (box 95). Leave blank if not applicable.
 ct600a:
   # A5: any loans repaid, released or written off within the period? true/false

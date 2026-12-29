@@ -207,7 +207,8 @@ class TestInputBundle:
                 4: 1,
                 30: "2023-01-01",
                 35: "2023-12-31",
-                315: 0,
+                100: True,
+                200: 1000.50
             }
         }
         params = {
@@ -497,7 +498,7 @@ class TestInputBundle:
         minimal_bundle = InputBundle(
             comps=b"<minimal/>",
             accts=b"<minimal/>",
-            form_values={"ct600": {3: "1234567890", 4: 0, 30: "2023-01-01", 35: "2023-12-31", 315: 0}},
+            form_values={"ct600": {3: "1234567890", 35: "2023-12-31"}},
             params={},
             atts={}
         )
@@ -539,7 +540,7 @@ class TestCorptaxIntegration:
         sample_bundle = InputBundle(
             comps=b"<computation>test</computation>",
             accts=b"<accounts>test</accounts>",
-            form_values={"ct600": {3: "1234567890", 4: 0, 30: "2023-01-01", 35: "2023-12-31", 315: 0}},
+            form_values={"ct600": {3: "1234567890", 35: "2023-12-31"}},
             params={},
             atts={}
         )
@@ -562,7 +563,7 @@ class TestCorptaxIntegration:
         sample_bundle = InputBundle(
             comps=b"<computation>test</computation>",
             accts=b"<accounts>test</accounts>",
-            form_values={"ct600": {3: "1234567890", 4: 0, 30: "2023-01-01", 35: "2023-12-31", 315: 0}},
+            form_values={"ct600": {3: "1234567890", 35: "2023-12-31"}},
             params={},
             atts={"document.pdf": b"PDF content here"}
         )

@@ -12,10 +12,10 @@ ct600:
   # Type of company
   4: 06
 
-  5:
-  6:
-  7:
-  8:
+  5: true
+  6: true
+  7: true
+  8: true
 
   # Start of return
   30: 2024-01-01
@@ -39,7 +39,7 @@ ct600:
   60: true
 
   # Notice of disclosable avoidance schemes
-  65:
+  65: true
 
   # Compensating adjustment claimed
   70: true
@@ -60,69 +60,69 @@ ct600:
   95: true
 
   # CT600B - Controlled foreign companies
-  100:
+  100: true
 
   # CT600C - Group & consortium
-  105:
+  105: true
 
   # CT600D - Insurance
-  110:
+  110: true
 
   # CT600E - CASCs
-  115:
+  115: true
 
   # CT600F - Tonnage tax
-  120:
+  120: true
 
   # CT600G - Northern Ireland
-  125:
+  125: true
 
   # CT600H - Cross-border royalties
-  130:
+  130: true
 
   # CT600I - Ring fence trades
-  135:
+  135: true
 
   # CT600J - Tax avoidance schemes
-  140:
+  140:  true
 
   # CT600K - Restitution
-  141:
+  141:  true
 
   # CT600L - R&D
-  142:
+  142:  true
 
   # CT600M - Freeports
-  143:
+  143:  true
 
   # Total turnover from trade
-  145: 2000000.23
+  145: 11218.23
 
   # Banks and other financial concerns
   150: 
 
   # Trading profits
-  155: 1355706.23
+  155: 748.23
 
   # Trading losses brought forward against profits
   160: 103951
 
   # Net trading profits
-  165: 1251755.23
+  165: 748.23
 
   # Bank, building society or other interest, and profits from non-trading loan
   # relationships
-  170:
+  170: 103951
 
   # Box 170 net of carrying back deficit
-  172:
+  172: true
 
   # Annual payments not otherwise charged to Corporation Tax and from which
   # Income Tax has not been deducted
   175: 103951
 
   # Non-exempt dividends or distributions from non-UK resident companies
-  180: 207902
+  180: 103951
 
   # Income from which Income Tax has been deducted
   185: 103951
@@ -134,13 +134,13 @@ ct600:
   195: 103951
 
   # Tonnage Tax profits
-  200:
+  200: 103951
 
   # Income not falling under any other heading
   205: 103951
 
   # Gross chargeable gains
-  210: 207902
+  210: 103951
 
   # Allowable losses including losses brought forward
   215: 103951
@@ -157,7 +157,7 @@ ct600:
   230: 103951
 
   # Profits before other deductions and reliefs
-  235: 1875461.23
+  235: 748.23
 
   # Losses on unquoted shares
   240: 103951
@@ -196,97 +196,94 @@ ct600:
   290: 103951
 
   # Total of deductions and reliefs
-  295: 1039510
+  295: 103951
 
   # Profits before qualifying donations and group relief
-  300: 835951.23
+  300: 748.23
 
   # Qualifying donations
   305: 103951
 
   # Group relief
-  310:
+  310: 103951
 
   # Group relief for carried forward losses
-  312:
+  312: 103951
 
   # Profits chargeable to Corporation Tax
-  315: 732000
+  315: 748.23
 
   # Ring fence profits included
-  320:
+  320: 103951
 
   # Northern Ireland profits included
-  325:
-
-  # Number of associated companies in this period
-  326: 0
+  325: 103951
 
   # FY1
-  330: 2023
+  330: 2019
 
   # FY1 Profit 1
-  335: 182000
+  335: 186.23
 
   # FY1 Rate of Tax 1
-  340: 25
+  340: 19.23
 
   # FY1 Tax 1
-  345: 45500.00
+  345: 35.34
 
   # FY1 Profit 2
-  350: 0
+  350: 51251.12
 
   # FY1 Rate of Tax 2
-  355: 0
+  355: 55
 
   # FY1 Tax 2
-  360: 0
+  360: 
 
   # FY1 Profit 3
-  365: 0
+  365: 125155.15
 
   # FY1 Rate of Tax 3
-  370: 0
+  370: 56
 
   # FY1 Tax 3
-  375: 0
+  375: 1525125.55
 
   # FY2
-  380: 2024
+  380: 2020
 
   # FY2 Profit 1
-  385: 550000
+  385: 562.23
 
   # FY2 Rate of Tax 1
-  390: 25
+  390: 19.23
 
   # FY2 Tax 1
-  395: 137500.00
+  395: 106.78
 
   # FY2 Profit 2
-  400: 0
+  400: 2515125
 
   # FY2 Rate of Tax 2
-  405: 0
+  405: 12
 
   # FY2 Tax 2
-  410: 0
+  410: 23
 
   # FY2 Profit 3
-  415: 0
+  415: 12512515
 
   # FY2 Rate of Tax 3
-  420: 0
+  420: 55
 
   # FY2 Tax 3
-  425: 0
+  425: 1251525.55
 
   # Corporation Tax
-  430: 183000.00
+  430: 142.12
 
   # Marginal relief for ring fence trades
-  435:
+  435: 1241224.14
 
   # Corporation Tax chargeable
   440: 183000.00
@@ -320,7 +317,7 @@ ct600:
   473: 11224.14
 
   # Other Coronavirus overpayments
-  474: 12448.28
+  474: 1241224.14
 
   # Net Corporation Tax liability
   475: 142.12
@@ -404,13 +401,13 @@ ct600:
 
   # Ring fence Corporation Tax included and 590 Ring fence supplementary charge
   # included
-  585:
+  585: 1241224.14
 
   # NI Corporation Tax included
-  586:
+  586: 1241224.14
 
-  # Ring fence supplementary charge included
-  590:
+  # Tax already paid (and not already repaid)
+  590: 1241224.14
 
   # Tax already paid (and not already repaid)
   595: 1241224.14
@@ -434,17 +431,17 @@ ct600:
   617: true
 
   # Export: No — neither
-  618:
+  618: true
 
   # Franked investment income/exempt ABGH distributions
   620: 1241224.14
 
   # Number of 51% group companies
-  625:
+  625: 12412
 
   # should have made (whether it has or not) instalment payments as a large
   # company under the Corporation Tax (instalment Payments) Regulations 1998
-  630:
+  630: true
 
   # Should have made (whether it has or not) instalment payments as a very
   # large company under the Corporation Tax (instalment Payments) Regulations
@@ -468,13 +465,13 @@ ct600:
   650: True
 
   # Put an X in box 655 if the claim is made by a large company
-  655:
+  655: true
 
   # R&D enhanced expenditure
   660: 465.23
 
   # Creative enhanced expenditure
-  665:
+  665: 12412412
 
   # R&D and creative enhanced expenditure
   670: 465.23
@@ -493,7 +490,7 @@ ct600:
   690: 591.23
 
   # Machinery/plant super-deduction — Capital allowances
-  691:
+  691: 91231244.84
 
   # Machinery/plant super-deduction — Balancing charges
   692: 91231244.84
@@ -520,10 +517,10 @@ ct600:
   711: 91231244.84
 
   # Business premises renovation - Capital allowances
-  715:
+  715: 91231244.84
 
   # Business premises renovation - Balancing charges
-  720:
+  720: 91231244.84
 
   # Other allowances and charges - Capital allowances
   725: 91231244.84
@@ -562,13 +559,13 @@ ct600:
   736: 91231244.84
 
   # Business premises renovation - Capital allowances
-  740:
+  740: 91231244.84
 
   # Business premises renovation - Balancing charges
-  745:
+  745: 91231244.84
 
   # Machinery and plant — super-deduction - Capital allowances
-  741:
+  741: 91231244.84
 
   # Machinery and plant — super-deduction - Balancing charges
   742: 91231244.84
@@ -613,7 +610,7 @@ ct600:
   760: 91231244.84
 
   # Designated environmentally friendly machinery and plant
-  765:
+  765: 91231244.84
 
   # Machinery and plant on long-life assets and integral features
   770: 91231244.84
@@ -622,7 +619,7 @@ ct600:
   771: 91231244.84
 
   # Machinery and plant — super-deduction
-  772:
+  772: 91231244.84
 
   # Machinery and plant — special rate allowance
   773: 91231244.84
@@ -661,14 +658,14 @@ ct600:
   820: 91231244.84
 
   # Capital losses (amount)
-  825: 103951
+  825: 91231244.84
 
   # Non-trading losses on intangible fixed assets (amount)
-  830:
+  830: 91231244.84
 
   # Non-trading losses on intangible fixed assets (maximum available for
   # surrender as group relief)
-  835:
+  835: 91231244.84
 
   # Non-trade capital allowances (maximum available for surrender as group
   # relief)
@@ -685,15 +682,15 @@ ct600:
 
   # Amount of group relief claimed which relates to NI trading losses used
   # against rest of UK/mainstream profits
-  856:
+  856: 91231244.84
 
   # Amount of group relief claimed which relates to NI trading losses used
   # against NI trading profits
-  857:
+  857: 91231244.84
 
   # Amount of group relief claimed which relates to rest of UK/mainstream
   # losses used against NI trading profits
-  858:
+  858: 91231244.84
 
   # Small Repayments
   860: 91231244.84
@@ -705,13 +702,13 @@ ct600:
   870:
 
   # Payable Research and Development Tax Credit
-  875:
+  875: 91231244.84
 
   # Payable research and development expenditure credit
-  880:
+  880: 91231244.84
 
   # Payable creative tax credit
-  885:
+  885: 91231244.84
 
   # Payable land remediation or life assurance company tax credit
   890: 1241082.02
@@ -747,10 +744,10 @@ ct600:
   940: 092124/412/4/4145!
 
   # enter your status, for example company secretary or authorised agent
-  945:
+  945: Director of Stuff
 
   # enter the name of your company
-  950:
+  950: Clumbayah
 
   # enter the name of the nominated person
   955: Bernard Simpkins
@@ -765,7 +762,7 @@ ct600:
   965: 12414/a//a
 
   # enter your name
-  970:
+  970: Bunches of The Same
 
   # Name
   975: Bunch McGochlan
@@ -775,11 +772,6 @@ ct600:
 
   # Status
   985: Director of Ops
-
-loss_relief:
-  deductions_allowance: 1000000
-  usable_current_capital_losses: 103951
-  trading_loss_carry_back: 50000
 
 ct600a:
   5: false

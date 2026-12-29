@@ -3,9 +3,7 @@
 import xml.etree.ElementTree as ET
 import yaml
 import json
-from datetime import date
 from pathlib import Path
-from time import strptime
 from typing import Dict, Set, Any, Optional
 
 from .constants import (
@@ -14,7 +12,7 @@ from .constants import (
     YAML_EXTENSIONS, JSON_EXTENSIONS
 )
 from .exceptions import (
-    BundleCreationError, FileOperationError, SchemaValidationError
+    FileOperationError, SchemaValidationError
 )
 
 
@@ -85,65 +83,6 @@ def load_accounts_file(filepath: str) -> bytes:
         )
 
 
-def form_date(value, box):
-    """Read a YAML date or a JSON ISO date, without accepting partial dates."""
-    if type(value) is date:
-        return value
-    try:
-        parsed = date(*strptime(str(value), '%Y-%m-%d')[:3])
-    except ValueError:
-        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)') from None
-    if parsed.isoformat() != value:
-        raise BundleCreationError(f'{box}: expected a date (YYYY-MM-DD)')
-    return parsed
-
-
-def _decimal_key(key):
-    return isinstance(key, str) and (key[1:] if key.startswith('+') else key).isdecimal()
-
-
-def _form_mapping(pairs, *, numbered=False):
-    """Canonicalise keys before inserting them, while duplicates are still visible."""
-    result = {}
-    for key, value in pairs:
-        if _decimal_key(key):
-            key = int(key)
-        if numbered and (type(key) is not int or key <= 0):
-            raise BundleCreationError(f"Invalid form box number {key!r}")
-        if key in result:
-            raise BundleCreationError(f"Duplicate form key {key!r}")
-        result[key] = value
-    return result
-
-
-class _FormLoader(yaml.SafeLoader):
-    def construct_mapping(self, node, deep=False):
-        self.flatten_mapping(node)
-        # Interpret leading zeros as decimal, but preserve other YAML integer
-        # spellings (e.g. 0x203) through SafeLoader rather than losing a box.
-        def box_key(key):
-            if _decimal_key(key.value):
-                return key.value
-            return self.construct_object(key, deep=deep)
-
-        return _form_mapping(
-            (box_key(key), self.construct_object(value, deep=deep))
-            for key, value in node.value
-        )
-
-
-def normalize_form_values(values):
-    """Apply the same numeric key rules to mappings supplied directly by callers."""
-    result = values
-    for section in ("ct600", "ct600a"):
-        boxes = values.get(section)
-        if isinstance(boxes, dict) and any(type(key) is not int or key <= 0 for key in boxes):
-            if result is values:
-                result = values.copy()
-            result[section] = _form_mapping(boxes.items(), numbered=True)
-    return result
-
-
 def load_form_values(filepath: str) -> Dict[str, Any]:
     """Load form values from YAML or JSON file.
     
@@ -162,15 +101,16 @@ def load_form_values(filepath: str) -> Dict[str, Any]:
         with open(filepath, "r", encoding="utf-8") as f:
             content = f.read()
             
-        suffix = path.suffix.lower()
-        if suffix in JSON_EXTENSIONS:
-            return json.loads(content, object_pairs_hook=_form_mapping)
-        try:
-            return yaml.load(content, Loader=_FormLoader)
-        except yaml.YAMLError:
-            if suffix in YAML_EXTENSIONS:
-                raise
-            return json.loads(content, object_pairs_hook=_form_mapping)
+        if path.suffix.lower() in YAML_EXTENSIONS:
+            return yaml.safe_load(content)
+        elif path.suffix.lower() in JSON_EXTENSIONS:
+            return json.loads(content)
+        else:
+            # Try YAML first, then JSON
+            try:
+                return yaml.safe_load(content)
+            except yaml.YAMLError:
+                return json.loads(content)
                 
     except Exception as e:
         raise FileOperationError(
